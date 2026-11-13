@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/21"
+      alignment="CENTER"
+      spacing="12"
+      styleClass="screen-placeholder">
+    <Label text="Groups" styleClass="screen-title"/>
+    <Label text="Your group conversations will appear here."
+           styleClass="screen-subtitle"
+           wrapText="true"/>
+</VBox>

@@ -1,0 +1,132 @@
+
+/* =================================
+   WHATSAPP - APPLICATION THEME
+   ================================= */
+
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-background-color: #111113;
+}
+
+/* Main application */
+
+.app-root {
+    -fx-background-color: #111113;
+}
+
+/* =================================
+   SIDEBAR
+   ================================= */
+
+.sidebar {
+    -fx-background-color: #1D1E20;
+
+    -fx-pref-width: 78px;
+    -fx-min-width: 78px;
+    -fx-max-width: 78px;
+
+    -fx-padding: 22 13 18 13;
+    -fx-alignment: TOP_CENTER;
+
+    -fx-border-color: transparent #302A35 transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+/* Navigation buttons */
+
+.nav-button {
+    -fx-background-color: transparent;
+
+    -fx-pref-width: 48px;
+    -fx-pref-height: 48px;
+
+    -fx-min-width: 48px;
+    -fx-min-height: 48px;
+
+    -fx-max-width: 48px;
+    -fx-max-height: 48px;
+
+    -fx-background-radius: 15px;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+/* Icons */
+
+.nav-button .ikonli-font-icon {
+    -fx-icon-color: #C4A4DA;
+    -fx-icon-size: 23px;
+}
+
+/* Hover */
+
+.nav-button:hover {
+    -fx-background-color: #382744;
+}
+
+/* Selected menu item */
+
+.nav-button.active {
+    -fx-background-color: #4C2365;
+}
+
+.nav-button.active .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+}
+
+/* =================================
+   PROFILE
+   ================================= */
+
+.avatar-placeholder {
+    -fx-pref-width: 42px;
+    -fx-pref-height: 42px;
+
+    -fx-min-width: 42px;
+    -fx-min-height: 42px;
+
+    -fx-background-color: #4C2365;
+    -fx-background-radius: 50%;
+
+    -fx-border-color: #7F5D99;
+    -fx-border-radius: 50%;
+    -fx-border-width: 1px;
+
+    -fx-alignment: CENTER;
+}
+
+.avatar-placeholder .ikonli-font-icon {
+    -fx-icon-color: #E8D8F2;
+}
+
+/* Divider */
+
+.sidebar-divider {
+    -fx-background-color: #493B50;
+    -fx-pref-height: 1px;
+    -fx-max-width: 42px;
+}
+
+/* =================================
+   CONTENT AREA
+   ================================= */
+
+.content-area {
+    -fx-background-color: #111113;
+}
+
+.screen-placeholder {
+    -fx-background-color: transparent;
+    -fx-alignment: CENTER;
+}
+
+.screen-title {
+    -fx-text-fill: #C4A4DA;
+    -fx-font-size: 25px;
+    -fx-font-weight: bold;
+}
+
+.screen-subtitle {
+    -fx-text-fill: #9E7EB5;
+    -fx-font-size: 14px;
+}
