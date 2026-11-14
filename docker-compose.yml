@@ -1,0 +1,10 @@
+
+services:
+  whatsapp-desktop:
+    image: whatsapp-desktop:local
+    build:
+      context: .
+    container_name: whatsapp-desktop
+    ports:
+      - "127.0.0.1:6080:6080"
+    restart: unless-stopped
