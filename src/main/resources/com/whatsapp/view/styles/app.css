@@ -130,3 +130,41 @@
     -fx-text-fill: #9E7EB5;
     -fx-font-size: 14px;
 }
+
+
+
+/* Welcome screen */
+
+.welcome-title {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #4C2365;
+}
+
+.welcome-description {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #7F5D99;
+}
+
+.welcome-action-card {
+    -fx-background-color: #F8F4FA;
+    -fx-border-color: #C4A4DA;
+    -fx-border-radius: 15px;
+    -fx-background-radius: 15px;
+    -fx-text-fill: #4C2365;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.welcome-action-card:hover {
+    -fx-background-color: #4C2365;
+    -fx-border-color: #4C2365;
+    -fx-text-fill: white;
+}
+
+.welcome-footer {
+    -fx-font-size: 12px;
+    -fx-text-fill: #9E7EB5;
+}

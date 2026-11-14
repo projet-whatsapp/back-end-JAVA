@@ -22,12 +22,16 @@ public class MainViewController {
 
         sidebarController.setNavigationHandler(this::showScreen);
 
-        showScreen("messages");
+        // Display welcome screen when application starts
+        showScreen("welcome");
     }
 
     private void showScreen(String section) {
 
         String resource = switch (section) {
+
+            case "welcome" ->
+                    "/com/whatsapp/view/screens/welcome-view.fxml";
 
             case "messages" ->
                     "/com/whatsapp/view/screens/messages-view.fxml";
@@ -42,7 +46,7 @@ public class MainViewController {
                     "/com/whatsapp/view/screens/profile-view.fxml";
 
             default ->
-                    "/com/whatsapp/view/screens/messages-view.fxml";
+                    "/com/whatsapp/view/screens/welcome-view.fxml";
         };
 
         try {
