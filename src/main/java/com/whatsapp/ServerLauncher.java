@@ -9,6 +9,8 @@ public class ServerLauncher {
 
         Server server = new Server();
 
+        Runtime.getRuntime().addShutdownHook(new Thread(server::stop, "server-shutdown"));
+
         server.start();
     }
 }

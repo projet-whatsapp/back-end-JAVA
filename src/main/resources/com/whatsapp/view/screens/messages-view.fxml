@@ -1,13 +1,93 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      alignment="CENTER"
-      spacing="12"
-      styleClass="screen-placeholder">
-    <Label text="Messages" styleClass="screen-title"/>
-    <Label text="Your conversations will appear here."
-           styleClass="screen-subtitle"
-           wrapText="true"/>
-</VBox>
+<HBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.whatsapp.controller.MessagesViewController" styleClass="messages-screen">
+    <VBox styleClass="conversations-panel" spacing="24" prefWidth="250" minWidth="220" maxWidth="250">
+        <VBox spacing="6">
+            <Label text="Messages" styleClass="screen-title"/>
+            <Label text="A little closer, wherever you are." styleClass="chat-muted" wrapText="true"/>
+        </VBox>
+        <VBox spacing="12">
+            <Label text="YOUR CONVERSATIONS" styleClass="chat-eyebrow"/>
+            <HBox styleClass="room-card" spacing="10" alignment="CENTER_LEFT">
+                <StackPane styleClass="room-avatar"><Label text="#"/></StackPane>
+                <VBox spacing="4">
+                    <Label text="Shared chat" styleClass="room-title"/>
+                    <Label text="Everyone is welcome" styleClass="chat-muted"/>
+                </VBox>
+            </HBox>
+            <Label text="Messages are shared with everyone connected to this server."
+                   styleClass="chat-muted" wrapText="true"/>
+        </VBox>
+        <Region VBox.vgrow="ALWAYS"/>
+        <VBox spacing="12" styleClass="connection-card">
+            <Label text="SERVER CONNECTION" styleClass="chat-eyebrow"/>
+            <Label fx:id="connectionStatus" text="Disconnected" styleClass="connection-status"/>
+            <VBox spacing="5">
+                <Label text="Server address" styleClass="chat-muted" labelFor="$hostField"/>
+                <TextField fx:id="hostField" text="localhost" promptText="localhost" styleClass="connection-field"/>
+            </VBox>
+            <VBox spacing="5">
+                <Label text="Port" styleClass="chat-muted" labelFor="$portField"/>
+                <TextField fx:id="portField" text="5000" promptText="5000" styleClass="connection-field"/>
+            </VBox>
+            <Button fx:id="connectButton" text="Connect" onAction="#handleConnect"
+                    maxWidth="Infinity" styleClass="chat-primary-button"/>
+        </VBox>
+    </VBox>
+
+    <BorderPane styleClass="conversation-pane" HBox.hgrow="ALWAYS" minWidth="0">
+        <top>
+            <HBox styleClass="conversation-header" spacing="12" alignment="CENTER_LEFT">
+                <VBox spacing="5" HBox.hgrow="ALWAYS" minWidth="0">
+                    <Label text="Shared chat" styleClass="conversation-title"/>
+                    <Label fx:id="identityLabel" text="Connect to join the conversation" styleClass="chat-muted"/>
+                </VBox>
+                <Button fx:id="pingButton" text="Test connection" onAction="#handlePing"
+                        styleClass="chat-secondary-button"/>
+            </HBox>
+        </top>
+        <center>
+            <StackPane>
+                <ScrollPane fx:id="messageScroll" fitToWidth="true" hbarPolicy="NEVER"
+                            styleClass="message-scroll" minWidth="0">
+                    <content><VBox fx:id="messageList" spacing="14" styleClass="message-list"/></content>
+                </ScrollPane>
+                <VBox fx:id="emptyState" alignment="CENTER" spacing="14" mouseTransparent="true"
+                      styleClass="chat-empty-state" maxWidth="390" maxHeight="250">
+                    <StackPane styleClass="empty-chat-icon" maxWidth="64" maxHeight="64">
+                        <Label text="..."/>
+                    </StackPane>
+                    <Label text="Say your first hello" styleClass="empty-chat-title"/>
+                    <Label text="Connect to your server and send a message. Your conversation will appear here."
+                           wrapText="true" textAlignment="CENTER" styleClass="chat-muted"/>
+                </VBox>
+            </StackPane>
+        </center>
+        <bottom>
+            <VBox styleClass="composer-panel" spacing="10">
+                <Label fx:id="connectionHint" text="Start your server, then press Connect."
+                       styleClass="connection-hint" wrapText="true"/>
+                <HBox spacing="10" alignment="CENTER">
+                    <TextField fx:id="messageField" promptText="Write a message..." onAction="#handleSend"
+                               HBox.hgrow="ALWAYS" styleClass="message-input" minWidth="0"/>
+                    <Button fx:id="sendButton" text="Send" onAction="#handleSend" styleClass="chat-primary-button"/>
+                </HBox>
+                <HBox>
+                    <Label text="Enter to send" styleClass="composer-caption"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="characterCount" text="0 / 2000" styleClass="composer-caption"/>
+                </HBox>
+            </VBox>
+        </bottom>
+    </BorderPane>
+</HBox>

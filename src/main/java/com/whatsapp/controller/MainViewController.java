@@ -8,8 +8,13 @@ import javafx.scene.layout.StackPane;
 
 import java.io.IOException;
 import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
 
 public class MainViewController {
+
+    private final Map<String, Node> screens = new HashMap<>();
+    private MessagesViewController messagesController;
 
     @FXML
     private StackPane contentArea;
@@ -59,7 +64,15 @@ public class MainViewController {
                 );
             }
 
-            Node screen = FXMLLoader.load(url);
+            Node screen = screens.get(resource);
+            if (screen == null) {
+                FXMLLoader loader = new FXMLLoader(url);
+                screen = loader.load();
+                screens.put(resource, screen);
+                if (loader.getController() instanceof MessagesViewController controller) {
+                    messagesController = controller;
+                }
+            }
 
             contentArea.getChildren().setAll(screen);
 
@@ -68,6 +81,12 @@ public class MainViewController {
             throw new IllegalStateException(
                     "Unable to load screen: " + section, e
             );
+        }
+    }
+
+    public void dispose() {
+        if (messagesController != null) {
+            messagesController.dispose();
         }
     }
 }

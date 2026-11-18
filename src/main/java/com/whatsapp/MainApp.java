@@ -1,6 +1,7 @@
 
 package com.whatsapp;
 
+import com.whatsapp.controller.MainViewController;
 import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -10,6 +11,8 @@ import javafx.stage.Stage;
 import java.net.URL;
 
 public class MainApp extends Application {
+
+    private MainViewController controller;
 
     @Override
     public void start(Stage stage) throws Exception {
@@ -24,7 +27,9 @@ public class MainApp extends Application {
             );
         }
 
-        Parent root = FXMLLoader.load(fxml);
+        FXMLLoader loader = new FXMLLoader(fxml);
+        Parent root = loader.load();
+        controller = loader.getController();
 
         Scene scene = new Scene(root, 1100, 720);
 
@@ -40,5 +45,12 @@ public class MainApp extends Application {
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    @Override
+    public void stop() {
+        if (controller != null) {
+            controller.dispose();
+        }
     }
 }

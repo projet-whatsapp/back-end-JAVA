@@ -168,3 +168,116 @@
     -fx-font-size: 12px;
     -fx-text-fill: #9E7EB5;
 }
+
+/* Messages */
+
+.messages-screen { -fx-background-color: #111113; }
+.conversations-panel {
+    -fx-background-color: #19191D;
+    -fx-padding: 25 18 20 18;
+    -fx-border-color: transparent #302A35 transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+.chat-muted { -fx-text-fill: #A9A2B2; -fx-font-size: 12px; }
+.chat-eyebrow {
+    -fx-text-fill: #A99AB6;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+.room-card {
+    -fx-padding: 13 10;
+    -fx-background-color: #30213B;
+    -fx-background-radius: 12;
+    -fx-border-color: #50345F;
+    -fx-border-radius: 12;
+}
+.room-avatar {
+    -fx-min-width: 36; -fx-pref-width: 36; -fx-max-width: 36;
+    -fx-min-height: 36; -fx-pref-height: 36; -fx-max-height: 36;
+    -fx-background-color: #69417D;
+    -fx-background-radius: 11;
+}
+.room-avatar .label { -fx-text-fill: #F1E4FA; -fx-font-size: 23px; }
+.room-title { -fx-text-fill: #F0E9F5; -fx-font-size: 13px; -fx-font-weight: bold; }
+.connection-card {
+    -fx-padding: 16 0 0 0;
+    -fx-border-color: #353039 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+.connection-status {
+    -fx-text-fill: #B8AFBF;
+    -fx-background-color: #2C2931;
+    -fx-background-radius: 12;
+    -fx-padding: 5 10;
+    -fx-font-size: 11px;
+}
+.connection-status.status-connected { -fx-background-color: #1E3932; -fx-text-fill: #8ED8BB; }
+.connection-field, .message-input {
+    -fx-background-color: #242229;
+    -fx-text-fill: #F1EBF5;
+    -fx-prompt-text-fill: #A49AAA;
+    -fx-background-radius: 9;
+    -fx-border-radius: 9;
+    -fx-border-color: #43384C;
+    -fx-padding: 9 11;
+    -fx-highlight-fill: #6B4085;
+}
+.connection-field:focused, .message-input:focused { -fx-border-color: #B688CE; }
+.chat-primary-button {
+    -fx-background-color: #8150A0;
+    -fx-background-radius: 9;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-padding: 10 19;
+    -fx-cursor: hand;
+}
+.chat-primary-button:hover { -fx-background-color: #9761B7; }
+.chat-primary-button:focused { -fx-border-color: #DCC3EE; -fx-border-radius: 9; }
+.chat-secondary-button {
+    -fx-background-color: #2E2535;
+    -fx-background-radius: 9;
+    -fx-text-fill: #D5BCDF;
+    -fx-padding: 9 12;
+    -fx-cursor: hand;
+}
+.chat-secondary-button:hover { -fx-background-color: #42304E; }
+.conversation-pane { -fx-background-color: #141316; }
+.conversation-header {
+    -fx-padding: 22 24;
+    -fx-background-color: #1B191F;
+    -fx-border-color: transparent transparent #322A39 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.conversation-title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #EFE7F5; }
+.message-scroll, .message-scroll > .viewport { -fx-background-color: transparent; }
+.message-scroll { -fx-padding: 0; -fx-background-insets: 0; }
+.message-list { -fx-padding: 24; }
+.message-scroll .scroll-bar:vertical { -fx-background-color: transparent; -fx-pref-width: 10; }
+.message-scroll .scroll-bar:vertical .thumb { -fx-background-color: #493B54; -fx-background-radius: 8; }
+.message-scroll .scroll-bar .increment-button, .message-scroll .scroll-bar .decrement-button {
+    -fx-background-color: transparent; -fx-padding: 2;
+}
+.chat-empty-state { -fx-padding: 28; }
+.empty-chat-icon {
+    -fx-min-width: 64; -fx-min-height: 64;
+    -fx-background-color: #30213C;
+    -fx-background-radius: 22;
+    -fx-padding: 0 0 12 0;
+}
+.empty-chat-icon .label { -fx-font-size: 35px; -fx-text-fill: #CEADDF; -fx-font-weight: bold; }
+.empty-chat-title { -fx-font-size: 22px; -fx-text-fill: #DFCCE9; -fx-font-weight: bold; }
+.message-bubble { -fx-padding: 12 16; -fx-background-radius: 14; }
+.outgoing-message { -fx-background-color: #55326B; }
+.incoming-message { -fx-background-color: #2C2832; }
+.message-sender { -fx-text-fill: #DDB7F3; -fx-font-size: 11px; -fx-font-weight: bold; }
+.message-body { -fx-text-fill: #F6F0FA; -fx-font-size: 14px; }
+.message-time { -fx-text-fill: #C2AFCF; -fx-font-size: 10px; }
+.composer-panel {
+    -fx-padding: 14 24 18 24;
+    -fx-background-color: #1B191F;
+    -fx-border-color: #322A39 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+.connection-hint { -fx-text-fill: #C4AED3; -fx-font-size: 11px; }
+.message-input { -fx-padding: 12 14; -fx-font-size: 13px; }
+.composer-caption { -fx-text-fill: #9F92A9; -fx-font-size: 10px; }

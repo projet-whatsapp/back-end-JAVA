@@ -1,11 +1,14 @@
 
 package com.whatsapp.server;
 
+import com.whatsapp.protocol.ChatProtocol;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 public class ClientHandler implements Runnable {
@@ -38,14 +41,17 @@ public class ClientHandler implements Runnable {
         try {
 
             input = new BufferedReader(
-                    new InputStreamReader(socket.getInputStream())
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
             );
 
-            output = new PrintWriter(
-                    socket.getOutputStream(), true
-            );
-
-            sendMessage("CONNECTED|" + clientId);
+            synchronized (writeLock) {
+                output = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8);
+                // Register while holding the write lock: broadcasts wait until the greeting is sent.
+                if (!clientManager.addClient(this)) {
+                    return;
+                }
+                sendMessage("CONNECTED|" + clientId);
+            }
 
             String message;
 
@@ -65,6 +71,17 @@ public class ClientHandler implements Runnable {
                     sendMessage("BYE");
                     break;
 
+                } else if (message.startsWith("MESSAGE|")) {
+
+                    String text = message.substring("MESSAGE|".length());
+                    try {
+                        ChatProtocol.validateMessage(text);
+                        // Include the sender: the returned message confirms the server received it.
+                        clientManager.broadcast("MESSAGE|" + clientId + "|" + text);
+                    } catch (IllegalArgumentException e) {
+                        sendMessage("ERROR|" + e.getMessage());
+                    }
+
                 } else {
 
                     sendMessage("UNKNOWN_COMMAND");
@@ -82,11 +99,7 @@ public class ClientHandler implements Runnable {
             // Retirer le client de la liste
             clientManager.removeClient(this);
 
-            try {
-                socket.close();
-            } catch (IOException e) {
-                System.err.println(e.getMessage());
-            }
+            close();
 
             System.out.println(
                     "Connection closed: " + clientId
@@ -100,7 +113,18 @@ public class ClientHandler implements Runnable {
 
             if (output != null) {
                 output.println(message);
+                if (output.checkError()) {
+                    close();
+                }
             }
+        }
+    }
+
+    public void close() {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            System.err.println(e.getMessage());
         }
     }
 }

@@ -7,21 +7,41 @@ import java.net.Socket;
 
 public class Server {
 
-    private static final int PORT = 5000;
+    private final int port;
 
-    private ServerSocket serverSocket;
+    private volatile ServerSocket serverSocket;
+
+    private boolean stopped;
 
     private final ClientManager clientManager =
             new ClientManager();
 
+    public Server() {
+        this(5000);
+    }
+
+    public Server(int port) {
+        this.port = port;
+    }
+
+    public int getPort() {
+        ServerSocket listener = serverSocket;
+        return listener == null ? port : listener.getLocalPort();
+    }
+
     public void start() {
 
         try {
-            serverSocket = new ServerSocket(PORT);
+            synchronized (this) {
+                if (stopped) {
+                    return;
+                }
+                serverSocket = new ServerSocket(port);
+            }
 
             System.out.println("================================");
             System.out.println("WhatsApp Server started!");
-            System.out.println("Port: " + PORT);
+            System.out.println("Port: " + getPort());
             System.out.println("Waiting for clients...");
             System.out.println("================================");
 
@@ -39,11 +59,8 @@ public class Server {
                 ClientHandler clientHandler =
                         new ClientHandler(clientSocket, clientManager);
 
-                // Enregistrer le client
-                clientManager.addClient(clientHandler);
-
                 // Créer un nouveau thread
-                Thread clientThread = new Thread(clientHandler);
+                Thread clientThread = new Thread(clientHandler, "server-client-" + clientHandler.getClientId());
 
                 clientThread.start();
             }
@@ -59,7 +76,12 @@ public class Server {
         }
     }
 
-    public void stop() {
+    public synchronized void stop() {
+
+        if (stopped) {
+            return;
+        }
+        stopped = true;
 
         try {
             if (serverSocket != null && !serverSocket.isClosed()) {
@@ -70,6 +92,8 @@ public class Server {
 
         } catch (IOException e) {
             System.err.println(e.getMessage());
+        } finally {
+            clientManager.closeAll();
         }
     }
 }
