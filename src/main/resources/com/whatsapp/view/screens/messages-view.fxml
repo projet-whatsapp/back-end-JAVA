@@ -1,13 +1,49 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      alignment="CENTER"
-      spacing="12"
-      styleClass="screen-placeholder">
-    <Label text="Messages" styleClass="screen-title"/>
-    <Label text="Your conversations will appear here."
-           styleClass="screen-subtitle"
-           wrapText="true"/>
-</VBox>
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.whatsapp.controller.MessagesController" styleClass="chat-screen">
+    <top>
+        <VBox spacing="10" styleClass="connection-bar">
+            <HBox spacing="12" alignment="CENTER_LEFT">
+                <Label text="Messages" styleClass="screen-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label fx:id="connectionLabel" text="Disconnected" styleClass="muted-label"/>
+                <Button fx:id="connectButton" text="Connect" onAction="#connect"/>
+                <Button fx:id="refreshButton" text="Refresh" onAction="#refresh"/>
+            </HBox>
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <Label text="Test as existing user" styleClass="muted-label"/>
+                <ComboBox fx:id="userSelector" promptText="Choose a database user" prefWidth="280"/>
+                <Button fx:id="useUserButton" text="Use this user" onAction="#useUser"/>
+            </HBox>
+        </VBox>
+    </top>
+    <left>
+        <VBox spacing="10" prefWidth="285" minWidth="240" styleClass="conversation-panel">
+            <Label text="Contacts" styleClass="section-title"/>
+            <TextField fx:id="contactInput" promptText="Username or phone number" onAction="#addContact"/>
+            <Button fx:id="addContactButton" text="Add existing contact" onAction="#addContact" maxWidth="Infinity"/>
+            <ComboBox fx:id="contactSelector" promptText="Choose a contact" maxWidth="Infinity"/>
+            <Button fx:id="openChatButton" text="Open chat" onAction="#openChat" maxWidth="Infinity"/>
+            <Separator/>
+            <Label text="Conversations" styleClass="section-title"/>
+            <ListView fx:id="conversationList" VBox.vgrow="ALWAYS"/>
+        </VBox>
+    </left>
+    <center>
+        <VBox spacing="12" styleClass="message-panel">
+            <Label fx:id="conversationTitle" text="Messages" styleClass="section-title"/>
+            <ListView fx:id="messageList" VBox.vgrow="ALWAYS" styleClass="message-list"/>
+            <HBox spacing="10" alignment="BOTTOM_RIGHT">
+                <TextArea fx:id="messageInput" promptText="Write a message… (Ctrl+Enter to send)"
+                          wrapText="true" prefRowCount="2" HBox.hgrow="ALWAYS"/>
+                <Button fx:id="sendButton" text="Send" onAction="#sendMessage" styleClass="primary-button"/>
+            </HBox>
+        </VBox>
+    </center>
+    <bottom>
+        <Label fx:id="feedbackLabel" text="" wrapText="true" maxWidth="Infinity" styleClass="feedback-label"/>
+    </bottom>
+</BorderPane>

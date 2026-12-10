@@ -168,3 +168,41 @@
     -fx-font-size: 12px;
     -fx-text-fill: #9E7EB5;
 }
+
+/* Connected chat screens */
+.chat-screen { -fx-background-color: #111113; }
+.connection-bar { -fx-padding: 20; -fx-background-color: #1d1e20; }
+.conversation-panel { -fx-padding: 18; -fx-background-color: #19191d; }
+.message-panel { -fx-padding: 20; }
+.section-title { -fx-text-fill: #f0e8f5; -fx-font-size: 17px; -fx-font-weight: bold; }
+.muted-label, .feedback-label { -fx-text-fill: #c4b6ce; }
+.feedback-label { -fx-padding: 12 20; -fx-background-color: #1d1e20; }
+.chat-screen .button {
+    -fx-background-color: #382744;
+    -fx-text-fill: #f4eaf9;
+    -fx-background-radius: 8;
+    -fx-padding: 9 13;
+    -fx-cursor: hand;
+}
+.chat-screen .button:hover { -fx-background-color: #58346e; }
+.chat-screen .primary-button { -fx-background-color: #73458e; }
+.chat-screen .text-field, .chat-screen .text-area, .chat-screen .combo-box {
+    -fx-background-color: #29262e;
+    -fx-text-fill: #f4eaf9;
+    -fx-prompt-text-fill: #a99ab3;
+    -fx-background-radius: 7;
+}
+.chat-screen .text-area .content { -fx-background-color: #29262e; }
+.chat-screen .list-view, .chat-screen .list-cell { -fx-background-color: transparent; -fx-text-fill: #ece3f3; }
+.chat-screen .list-view { -fx-border-color: #34303b; -fx-border-radius: 7; }
+.chat-screen .list-cell { -fx-padding: 10; }
+.chat-screen .list-cell:selected { -fx-background-color: #3d284c; }
+.chat-screen .list-view .placeholder .label { -fx-text-fill: #a99ab3; -fx-wrap-text: true; -fx-padding: 15; }
+.chat-screen .combo-box-popup .list-view { -fx-background-color: #29262e; }
+.chat-screen .combo-box .list-cell { -fx-text-fill: #ece3f3; }
+.message-bubble { -fx-padding: 12; -fx-background-radius: 12; }
+.own-message { -fx-background-color: #4c2365; }
+.received-message { -fx-background-color: #29262e; }
+.message-author { -fx-text-fill: #c4a4da; -fx-font-size: 11px; }
+.message-content { -fx-text-fill: #f5eef9; -fx-font-size: 14px; }
+.message-list .list-cell:selected { -fx-background-color: transparent; }

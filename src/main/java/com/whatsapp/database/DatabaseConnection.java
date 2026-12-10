@@ -1,31 +1,33 @@
 package com.whatsapp.database;
 
-
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
+/** Opens a new connection for each repository operation. */
 public class DatabaseConnection {
 
-    String url = "jdbc:mysql://localhost:3306/app_whatsapp";
-    String user = "root";
-    String password = "";
+    public Connection openConnection() throws SQLException {
+        return DriverManager.getConnection(
+                setting("whatsapp.db.url", "WHATSAPP_DB_URL", "jdbc:mysql://localhost:3306/app_whatsapp"),
+                setting("whatsapp.db.user", "WHATSAPP_DB_USER", "root"),
+                setting("whatsapp.db.password", "WHATSAPP_DB_PASSWORD", "5898"));
+    }
 
+    /** Kept for the existing connection test and callers. Never returns null. */
     public Connection seConnecter() {
-
-        Connection con = null;
-
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-
-            con = DriverManager.getConnection(url, user, password);
-
-            System.out.println("Connexion réussie !");
-
-        } catch (ClassNotFoundException | SQLException e) {
-            e.printStackTrace();
+            return openConnection();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Unable to connect to the WhatsApp database.", e);
         }
+    }
 
-        return con;
+    private static String setting(String property, String environment, String fallback) {
+        String value = System.getProperty(property);
+        if (value == null) {
+            value = System.getenv(environment);
+        }
+        return value == null ? fallback : value;
     }
 }

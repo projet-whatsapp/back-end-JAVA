@@ -1,0 +1,29 @@
+package com.whatsapp.controller;
+
+import com.whatsapp.model.User;
+import com.whatsapp.ui.ChatSession;
+import javafx.beans.value.ChangeListener;
+import javafx.fxml.FXML;
+import javafx.scene.control.Label;
+
+public class ProfileController implements AutoCloseable {
+    @FXML private Label nameLabel;
+    @FXML private Label usernameLabel;
+    @FXML private Label phoneLabel;
+    private final ChangeListener<User> listener = (observable, old, user) -> showUser(user);
+
+    @FXML private void initialize() {
+        ChatSession.getInstance().currentUserProperty().addListener(listener);
+        showUser(ChatSession.getInstance().getCurrentUser());
+    }
+
+    private void showUser(User user) {
+        nameLabel.setText(user == null ? "Choose a user on the Messages screen" : user.getFullName());
+        usernameLabel.setText(user == null ? "" : "@" + user.getUsername());
+        phoneLabel.setText(user == null ? "" : user.getPhoneNumber());
+    }
+
+    @Override public void close() {
+        ChatSession.getInstance().currentUserProperty().removeListener(listener);
+    }
+}
