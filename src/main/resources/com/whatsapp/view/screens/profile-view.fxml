@@ -2,12 +2,10 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.layout.VBox?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      alignment="CENTER"
-      spacing="12"
-      styleClass="screen-placeholder">
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.whatsapp.controller.ProfileController" alignment="CENTER" spacing="18">
     <Label text="My Profile" styleClass="screen-title"/>
-    <Label text="Your profile information will appear here."
-           styleClass="screen-subtitle"
-           wrapText="true"/>
+    <Label fx:id="nameLabel" styleClass="section-title"/>
+    <Label fx:id="usernameLabel" styleClass="screen-subtitle"/>
+    <Label fx:id="phoneLabel" styleClass="screen-subtitle"/>
 </VBox>

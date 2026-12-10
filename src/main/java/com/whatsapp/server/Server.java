@@ -1,75 +1,92 @@
-
 package com.whatsapp.server;
 
+import com.whatsapp.protocol.Protocol;
+import com.whatsapp.repository.ChatRepository;
+
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.Objects;
 
-public class Server {
+public class Server implements AutoCloseable {
+    private final String bindHost;
+    private final int port;
+    private final ChatRepository repository;
+    private final ClientManager clientManager = new ClientManager();
+    private volatile ServerSocket serverSocket;
+    private volatile boolean stopping;
 
-    private static final int PORT = 5000;
+    public Server() {
+        this(Protocol.setting("chat.server.bind", "CHAT_SERVER_BIND", "127.0.0.1"),
+                Integer.parseInt(Protocol.setting("chat.server.port", "CHAT_SERVER_PORT", "5000")),
+                new ChatRepository());
+    }
 
-    private ServerSocket serverSocket;
+    public Server(int port, ChatRepository repository) {
+        this("127.0.0.1", port, repository);
+    }
 
-    private final ClientManager clientManager =
-            new ClientManager();
+    public Server(String bindHost, int port, ChatRepository repository) {
+        this.bindHost = Objects.requireNonNull(bindHost);
+        if (port < 0 || port > 65_535) { throw new IllegalArgumentException("Invalid server port."); }
+        this.port = port;
+        this.repository = Objects.requireNonNull(repository);
+    }
 
+    /** Blocks until stop() is called. Run on a background thread when embedded. */
     public void start() {
-
-        try {
-            serverSocket = new ServerSocket(PORT);
-
-            System.out.println("================================");
-            System.out.println("WhatsApp Server started!");
-            System.out.println("Port: " + PORT);
-            System.out.println("Waiting for clients...");
-            System.out.println("================================");
-
-            while (!serverSocket.isClosed()) {
-
-                // Attendre une nouvelle connexion
-                Socket clientSocket = serverSocket.accept();
-
-                System.out.println(
-                        "New client connected: "
-                                + clientSocket.getRemoteSocketAddress()
-                );
-
-                // Créer un gestionnaire pour ce client
-                ClientHandler clientHandler =
-                        new ClientHandler(clientSocket, clientManager);
-
-                // Enregistrer le client
-                clientManager.addClient(clientHandler);
-
-                // Créer un nouveau thread
-                Thread clientThread = new Thread(clientHandler);
-
-                clientThread.start();
+        synchronized (this) {
+            if (serverSocket != null || stopping) {
+                throw new IllegalStateException("This server has already been started or stopped.");
             }
-
-        } catch (IOException e) {
-
-            if (serverSocket == null || !serverSocket.isClosed()) {
-                System.err.println("Server error: " + e.getMessage());
+            try {
+                ServerSocket listener = new ServerSocket();
+                listener.setReuseAddress(true);
+                try {
+                    listener.bind(new InetSocketAddress(bindHost, port));
+                } catch (IOException exception) {
+                    listener.close();
+                    throw exception;
+                }
+                serverSocket = listener;
+            } catch (IOException exception) {
+                throw new IllegalStateException("Cannot start chat server on " + bindHost + ":" + port, exception);
             }
-
-        } finally {
-            stop();
         }
+        System.out.println("Chat server listening on " + bindHost + ":" + getPort());
+        try {
+            while (!stopping) {
+                Socket socket = serverSocket.accept();
+                synchronized (this) {
+                    if (stopping) {
+                        socket.close();
+                        break;
+                    }
+                    socket.setTcpNoDelay(true);
+                    ClientHandler handler = new ClientHandler(socket, clientManager, repository);
+                    clientManager.addClient(handler);
+                    Thread.ofVirtual().name("chat-client-" + handler.getClientId()).start(handler);
+                }
+            }
+        } catch (IOException exception) {
+            if (!stopping) { throw new IllegalStateException("Chat server stopped unexpectedly.", exception); }
+        } finally { stop(); }
     }
 
-    public void stop() {
-
-        try {
-            if (serverSocket != null && !serverSocket.isClosed()) {
-                serverSocket.close();
-            }
-
-            System.out.println("Server stopped.");
-
-        } catch (IOException e) {
-            System.err.println(e.getMessage());
-        }
+    public int getPort() {
+        ServerSocket listener = serverSocket;
+        return listener == null ? 0 : listener.getLocalPort();
     }
+
+    public synchronized void stop() {
+        stopping = true;
+        if (serverSocket != null) {
+            try { serverSocket.close(); } catch (IOException ignored) { }
+        }
+        clientManager.closeAll();
+    }
+
+    @Override
+    public void close() { stop(); }
 }
