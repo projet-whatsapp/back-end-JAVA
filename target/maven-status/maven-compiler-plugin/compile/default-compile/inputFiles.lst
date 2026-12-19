@@ -1,1 +1,12 @@
-C:\Ensi\4eme annee\JAVA Avancer\mini project\Projet\back-end-JAVA\src\main\java\com\whatsapp\MainApp.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\controller\MainViewController.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\controller\SidebarController.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\controller\WelcomeViewController.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\dao\UserDAO.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\database\DatabaseConnection.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\database\TestConnection.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\MainApp.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\model\User.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\server\ClientHandler.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\server\ClientManager.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\server\Server.java
+C:\Users\User\IdeaProjects\back-end-JAVA\src\main\java\com\whatsapp\ServerLauncher.java
