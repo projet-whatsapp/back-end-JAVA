@@ -21,22 +21,19 @@ public class UserDAO {
     // 1. Ajouter un utilisateur
     public boolean addUser(User user) {
 
-        // Vérifier le numéro de téléphone
         if (!isValidPhoneNumber(user.getPhoneNumber())) {
             System.out.println("Le numéro doit contenir exactement 10 chiffres !");
             return false;
         }
 
-        // Vérifier si le numéro existe déjà
         if (findByPhoneNumber(user.getPhoneNumber()) != null) {
             System.out.println("Ce numéro de téléphone existe déjà !");
             return false;
         }
 
-        String sql = "INSERT INTO users (username, full_name, phone_number, password, profile_picture, is_online) " +
-                "VALUES (?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO users (username, full_name, phone_number, password, profile_picture, is_online) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
 
-        // Hasher le mot de passe avec BCrypt
         String hashedPassword = BCrypt.hashpw(
                 user.getPassword(),
                 BCrypt.gensalt()
@@ -51,10 +48,7 @@ public class UserDAO {
                 ps.setString(1, user.getUsername());
                 ps.setString(2, user.getFullName());
                 ps.setString(3, user.getPhoneNumber());
-
-                // Enregistrer le mot de passe hashé
                 ps.setString(4, hashedPassword);
-
                 ps.setString(5, user.getProfilePicture());
                 ps.setBoolean(6, user.isOnline());
 
@@ -124,15 +118,14 @@ public class UserDAO {
     // 4. Modifier un utilisateur
     public boolean updateUser(User user) {
 
-        // Vérifier le numéro de téléphone
         if (!isValidPhoneNumber(user.getPhoneNumber())) {
             System.out.println("Le numéro doit contenir exactement 10 chiffres !");
             return false;
         }
 
-        String sql = "UPDATE users SET username = ?, full_name = ?, " +
-                "phone_number = ?, profile_picture = ?, is_online = ?, last_seen = ? " +
-                "WHERE id = ?";
+        String sql = "UPDATE users SET username = ?, full_name = ?, "
+                + "phone_number = ?, profile_picture = ?, is_online = ?, last_seen = ? "
+                + "WHERE id = ?";
 
         try (Connection con = db.seConnecter()) {
 
@@ -185,7 +178,7 @@ public class UserDAO {
         }
     }
 
-    // Méthode pour convertir ResultSet en objet User
+    // 6. Convertir ResultSet en objet User
     private User mapUser(ResultSet rs) throws SQLException {
 
         User user = new User();
@@ -213,18 +206,16 @@ public class UserDAO {
         return user;
     }
 
-    // 6. Modifier le statut en ligne / hors ligne
+    // 7. Modifier le statut en ligne / hors ligne
     public boolean updateUserStatus(long id, boolean isOnline) {
 
         String sql;
 
         if (isOnline) {
-            // Connexion : l'utilisateur passe en ligne
             sql = "UPDATE users SET is_online = TRUE WHERE id = ?";
         } else {
-            // Déconnexion : l'utilisateur passe hors ligne
-            // et on enregistre la date de sa dernière connexion
-            sql = "UPDATE users SET is_online = FALSE, last_seen = CURRENT_TIMESTAMP WHERE id = ?";
+            sql = "UPDATE users SET is_online = FALSE, "
+                    + "last_seen = CURRENT_TIMESTAMP WHERE id = ?";
         }
 
         try (Connection con = db.seConnecter()) {
@@ -242,5 +233,27 @@ public class UserDAO {
             e.printStackTrace();
             return false;
         }
+    }
+
+    // 8. Authentifier un utilisateur
+    public User authenticate(String phone, String password) {
+
+        if (!isValidPhoneNumber(phone)
+                || password == null
+                || password.isEmpty()) {
+            return null;
+        }
+
+        User user = findByPhoneNumber(phone);
+
+        if (user == null) {
+            return null;
+        }
+
+        if (BCrypt.checkpw(password, user.getPassword())) {
+            return user;
+        }
+
+        return null;
     }
 }

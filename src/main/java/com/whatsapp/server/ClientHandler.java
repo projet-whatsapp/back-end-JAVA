@@ -2,6 +2,7 @@ package com.whatsapp.server;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.whatsapp.dao.UserDAO;
 import com.whatsapp.model.Message;
 import com.whatsapp.model.User;
 import com.whatsapp.protocol.Protocol;
@@ -16,6 +17,7 @@ import java.io.OutputStreamWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -28,8 +30,10 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final UUID clientId = UUID.randomUUID();
     private final Object writeLock = new Object();
     private final CountDownLatch finished = new CountDownLatch(1);
+    private final UserDAO userDAO = new UserDAO();
     private BufferedWriter output;
     private volatile Long userId;
+    private User authenticatedUser;
 
     public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository) {
         this.socket = socket;
@@ -52,11 +56,15 @@ public class ClientHandler implements Runnable, AutoCloseable {
             sendMessage("CONNECTED|" + clientId);
             String frame;
             while ((frame = Protocol.readFrame(input, Protocol.MAX_REQUEST_LENGTH)) != null) {
-                if ("PING".equalsIgnoreCase(frame)) {
+                String[] parts = frame.split("\\|", 3);
+                String command = parts[0];
+                if ("PING".equalsIgnoreCase(command)) {
                     sendMessage("PONG");
-                } else if ("QUIT".equalsIgnoreCase(frame)) {
+                } else if ("QUIT".equalsIgnoreCase(command)) {
                     sendMessage("BYE");
                     break;
+                } else if ("LOGIN".equalsIgnoreCase(command)) {
+                    handleLogin(parts);
                 } else {
                     handle(frame);
                 }
@@ -64,9 +72,54 @@ public class ClientHandler implements Runnable, AutoCloseable {
         } catch (IOException ignored) {
             // EOF, shutdown, and oversized frames all end this session.
         } finally {
+            // Mettre l'utilisateur hors ligne
+            if (authenticatedUser != null) {
+                userDAO.updateUserStatus(authenticatedUser.getId(), false);
+            }
             close();
             try { clientManager.removeClient(this, repository); }
             finally { finished.countDown(); }
+        }
+    }
+
+    // Traiter la demande d'authentification
+    private void handleLogin(String[] parts) {
+        if (parts.length != 3) {
+            sendMessage("LOGIN_FAILED");
+            return;
+        }
+
+        if (authenticatedUser != null) {
+            sendMessage("ALREADY_AUTHENTICATED");
+            return;
+        }
+
+        String phone = parts[1];
+
+        try {
+            String password = new String(
+                    Base64.getDecoder().decode(parts[2]),
+                    StandardCharsets.UTF_8
+            );
+
+            User user = userDAO.authenticate(phone, password);
+
+            if (user != null) {
+                authenticatedUser = user;
+                userId = user.getId();
+
+                userDAO.updateUserStatus(user.getId(), true);
+
+                sendMessage("LOGIN_SUCCESS");
+
+                System.out.println(
+                        "Authenticated user: " + user.getUsername()
+                );
+            } else {
+                sendMessage("LOGIN_FAILED");
+            }
+        } catch (IllegalArgumentException e) {
+            sendMessage("LOGIN_FAILED");
         }
     }
 
