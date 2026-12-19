@@ -1,5 +1,6 @@
 package com.whatsapp.server;
 
+import com.whatsapp.dao.UserDAO;
 import com.whatsapp.protocol.Protocol;
 import com.whatsapp.repository.ChatRepository;
 
@@ -13,6 +14,7 @@ public class Server implements AutoCloseable {
     private final String bindHost;
     private final int port;
     private final ChatRepository repository;
+    private final UserDAO userDAO;
     private final ClientManager clientManager = new ClientManager();
     private volatile ServerSocket serverSocket;
     private volatile boolean stopping;
@@ -27,11 +29,20 @@ public class Server implements AutoCloseable {
         this("127.0.0.1", port, repository);
     }
 
+    public Server(int port, ChatRepository repository, UserDAO userDAO) {
+        this("127.0.0.1", port, repository, userDAO);
+    }
+
     public Server(String bindHost, int port, ChatRepository repository) {
+        this(bindHost, port, repository, new UserDAO());
+    }
+
+    public Server(String bindHost, int port, ChatRepository repository, UserDAO userDAO) {
         this.bindHost = Objects.requireNonNull(bindHost);
         if (port < 0 || port > 65_535) { throw new IllegalArgumentException("Invalid server port."); }
         this.port = port;
         this.repository = Objects.requireNonNull(repository);
+        this.userDAO = Objects.requireNonNull(userDAO);
     }
 
     /** Blocks until stop() is called. Run on a background thread when embedded. */
@@ -64,7 +75,7 @@ public class Server implements AutoCloseable {
                         break;
                     }
                     socket.setTcpNoDelay(true);
-                    ClientHandler handler = new ClientHandler(socket, clientManager, repository);
+                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, userDAO);
                     clientManager.addClient(handler);
                     Thread.ofVirtual().name("chat-client-" + handler.getClientId()).start(handler);
                 }

@@ -2,7 +2,7 @@ package com.whatsapp.controller;
 
 import com.whatsapp.ui.ChatSession;
 import com.whatsapp.ui.auth.AuthService;
-import com.whatsapp.ui.auth.StubAuthService;
+import com.whatsapp.ui.auth.SocketAuthService;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
@@ -18,7 +18,7 @@ public class MainViewController implements AutoCloseable {
 
     private final Map<String, Node> screens = new HashMap<>();
     private final Map<String, AutoCloseable> controllers = new HashMap<>();
-    private final AuthService authService = new StubAuthService();
+    private final AuthService authService = new SocketAuthService();
 
     @FXML
     private BorderPane appShell;
@@ -122,7 +122,7 @@ public class MainViewController implements AutoCloseable {
                 });
             }
             if (loadedController instanceof ProfileController profileController) {
-                profileController.setOnSignOut(() -> showScreen("login"));
+                profileController.setOnSignOut(this::signOut);
             }
 
             contentArea.getChildren().setAll(screen);
@@ -139,6 +139,12 @@ public class MainViewController implements AutoCloseable {
         if (user != null) ChatSession.getInstance().setCurrentUser(user);
         sidebarController.selectSection("messages");
         showScreen("messages");
+    }
+
+    private void signOut() {
+        ChatSession.getInstance().setCurrentUser(null);
+        ChatSession.getInstance().getClient().logout();
+        showScreen("login");
     }
 
     @Override
