@@ -121,7 +121,8 @@ public class MessagesController implements AutoCloseable {
                 boolean own = session.getCurrentUser() != null
                         && message.getSenderId() == session.getCurrentUser().getId();
                 String time = message.getSentAt() == null ? "" : message.getSentAt().format(TIME_FORMAT);
-                Label author = new Label((own ? "You" : message.getSenderName()) + " · " + time);
+                String status = own && message.getStatus() != null ? " · " + message.getStatus() : "";
+                Label author = new Label((own ? "You" : message.getSenderName()) + " · " + time + status);
                 author.getStyleClass().add("message-author");
 
                 String text = message.getContent() == null ? "" : message.getContent();
@@ -368,10 +369,11 @@ public class MessagesController implements AutoCloseable {
                     || activeConversation.getId() != conversation.getId()) return;
             // Preserve events that arrived while the history request was in flight.
             TreeMap<Long, Message> merged = new TreeMap<>();
-            messages.forEach(message -> merged.put(message.getId(), message));
             messageList.getItems().forEach(message -> merged.put(message.getId(), message));
+            messages.forEach(message -> merged.put(message.getId(), message));
             messageList.getItems().setAll(merged.values());
             scrollToLatest();
+            client.markRead(conversation.getId());
         });
     }
 
@@ -402,6 +404,9 @@ public class MessagesController implements AutoCloseable {
     private void receiveMessage(Message message) {
         if (session.getCurrentUser() == null) return;
         if (activeConversation != null && activeConversation.getId() == message.getConversationId()) {
+            if (message.getSenderId() != session.getCurrentUser().getId()) {
+                client.markRead(message.getConversationId());
+            }
             if (messageList.getItems().stream().noneMatch(existing -> existing.getId() == message.getId())) {
                 boolean atBottom = isNearBottom();
                 messageList.getItems().add(message);

@@ -204,7 +204,14 @@ public class ChatClient implements AutoCloseable {
         return request("SEND_MESSAGE", Map.of("conversationId", conversationId, "content", Objects.requireNonNull(content)), Message.class);
     }
 
+
     public void addMessageListener(Consumer<Message> listener) { messageListeners.add(Objects.requireNonNull(listener)); }
+    public CompletableFuture<Void> markRead(long conversationId) {
+        return request("MARK_READ", Map.of("conversationId", conversationId), Object.class).thenApply(ignored -> null);
+    }
+    public CompletableFuture<Void> deleteMessage(long messageId) {
+        return request("DELETE_MESSAGE", Map.of("messageId", messageId), Object.class).thenApply(ignored -> null);
+    }
     public void removeMessageListener(Consumer<Message> listener) { messageListeners.remove(listener); }
     public void addDisconnectListener(Consumer<String> listener) { disconnectListeners.add(Objects.requireNonNull(listener)); }
     public void removeDisconnectListener(Consumer<String> listener) { disconnectListeners.remove(listener); }
