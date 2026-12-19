@@ -1,29 +1,34 @@
 
 package com.whatsapp.server;
 
+import com.whatsapp.dao.UserDAO;
+import com.whatsapp.model.User;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.UUID;
 
 public class ClientHandler implements Runnable {
 
     private final Socket socket;
-
     private final ClientManager clientManager;
-
     private final UUID clientId = UUID.randomUUID();
 
     private BufferedReader input;
-
     private PrintWriter output;
 
     private final Object writeLock = new Object();
 
-    public ClientHandler(Socket socket, ClientManager clientManager) {
+    private final UserDAO userDAO = new UserDAO();
 
+    private User authenticatedUser;
+
+    public ClientHandler(Socket socket, ClientManager clientManager) {
         this.socket = socket;
         this.clientManager = clientManager;
     }
@@ -49,25 +54,33 @@ public class ClientHandler implements Runnable {
 
             String message;
 
-            // Lire les messages du client
             while ((message = input.readLine()) != null) {
 
                 System.out.println(
                         "Received from " + clientId + ": " + message
                 );
 
-                if (message.equalsIgnoreCase("PING")) {
+                String[] parts = message.split("\\|", 3);
 
-                    sendMessage("PONG");
+                String command = parts[0];
 
-                } else if (message.equalsIgnoreCase("QUIT")) {
+                switch (command.toUpperCase()) {
 
-                    sendMessage("BYE");
-                    break;
+                    case "PING":
+                        sendMessage("PONG");
+                        break;
 
-                } else {
+                    case "LOGIN":
+                        handleLogin(parts);
+                        break;
 
-                    sendMessage("UNKNOWN_COMMAND");
+                    case "QUIT":
+                        sendMessage("BYE");
+                        return;
+
+                    default:
+                        sendMessage("UNKNOWN_COMMAND");
+                        break;
                 }
             }
 
@@ -79,7 +92,13 @@ public class ClientHandler implements Runnable {
 
         } finally {
 
-            // Retirer le client de la liste
+            // Mettre l'utilisateur hors ligne
+            if (authenticatedUser != null) {
+                userDAO.updateUserStatus(
+                        authenticatedUser.getId(), false
+                );
+            }
+
             clientManager.removeClient(this);
 
             try {
@@ -91,6 +110,55 @@ public class ClientHandler implements Runnable {
             System.out.println(
                     "Connection closed: " + clientId
             );
+        }
+    }
+
+    // Traiter la demande d'authentification
+    private void handleLogin(String[] parts) {
+
+        if (parts.length != 3) {
+            sendMessage("LOGIN_FAILED");
+            return;
+        }
+
+        if (authenticatedUser != null) {
+            sendMessage("ALREADY_AUTHENTICATED");
+            return;
+        }
+
+        String phone = parts[1];
+
+        try {
+
+            String password = new String(
+                    Base64.getDecoder().decode(parts[2]),
+                    StandardCharsets.UTF_8
+            );
+
+            User user = userDAO.authenticate(phone, password);
+
+            if (user != null) {
+
+                authenticatedUser = user;
+
+                userDAO.updateUserStatus(
+                        user.getId(), true
+                );
+
+                sendMessage("LOGIN_SUCCESS");
+
+                System.out.println(
+                        "Authenticated user: " + user.getUsername()
+                );
+
+            } else {
+
+                sendMessage("LOGIN_FAILED");
+            }
+
+        } catch (IllegalArgumentException e) {
+
+            sendMessage("LOGIN_FAILED");
         }
     }
 
