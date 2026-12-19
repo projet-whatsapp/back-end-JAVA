@@ -1,40 +1,67 @@
-
 package com.whatsapp.server;
 
+import com.whatsapp.model.Message;
+import com.whatsapp.protocol.Protocol;
+import com.whatsapp.repository.ChatRepository;
+
+import java.sql.SQLException;
+import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public class ClientManager {
-
-    private final ConcurrentHashMap<UUID, ClientHandler> clients =
-            new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, ClientHandler> clients = new ConcurrentHashMap<>();
 
     public void addClient(ClientHandler client) {
-
         clients.put(client.getClientId(), client);
-
-        System.out.println(
-                "Client added. Total clients: " + clients.size()
-        );
     }
 
-    public void removeClient(ClientHandler client) {
+    /** Keep presence correct when several windows use the same development user. */
+    public synchronized void selectUser(ClientHandler client, long userId, ChatRepository repository)
+            throws SQLException {
+        if (client.getUserId() != null && client.getUserId() != userId) {
+            throw new IllegalArgumentException("Reconnect before selecting another user.");
+        }
+        repository.setOnline(userId, true);
+        client.setUserId(userId);
+    }
 
+    public synchronized void removeClient(ClientHandler client, ChatRepository repository) {
+        Long userId = client.getUserId();
+        if (userId != null && clients.values().stream()
+                .noneMatch(other -> other != client && userId.equals(other.getUserId()))) {
+            try {
+                repository.setOnline(userId, false);
+            } catch (SQLException exception) {
+                System.err.println("Could not update disconnected user's presence.");
+            }
+        }
         clients.remove(client.getClientId());
-
-        System.out.println(
-                "Client removed. Total clients: " + clients.size()
-        );
     }
 
-    public void broadcast(String message) {
-
+    public void publishMessage(Message message, Set<Long> members) {
+        String frame = Protocol.JSON.toJson(Protocol.Envelope.event("MESSAGE_RECEIVED", message));
         for (ClientHandler client : clients.values()) {
-            client.sendMessage(message);
+            if (client.getUserId() != null && members.contains(client.getUserId())) {
+                client.sendMessage(frame);
+            }
         }
     }
 
-    public int getClientCount() {
-        return clients.size();
+    public int getClientCount() { return clients.size(); }
+
+    public void closeAll() {
+        List<ClientHandler> snapshot = List.copyOf(clients.values());
+        snapshot.forEach(ClientHandler::close);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        for (ClientHandler client : snapshot) {
+            try { client.awaitFinished(deadline - System.nanoTime()); }
+            catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 }

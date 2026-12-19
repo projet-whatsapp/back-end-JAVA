@@ -5,6 +5,7 @@
 
 <BorderPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="appShell"
             fx:controller="com.whatsapp.controller.MainViewController"
             prefWidth="1100"
             prefHeight="720"
