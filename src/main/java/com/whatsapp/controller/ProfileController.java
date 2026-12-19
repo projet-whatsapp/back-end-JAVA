@@ -5,11 +5,13 @@ import com.whatsapp.ui.ChatSession;
 import javafx.beans.value.ChangeListener;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
 
 public class ProfileController implements AutoCloseable {
     @FXML private Label nameLabel;
     @FXML private Label usernameLabel;
     @FXML private Label phoneLabel;
+    @FXML private VBox detailsBox;
     private final ChangeListener<User> listener = (observable, old, user) -> showUser(user);
 
     @FXML private void initialize() {
@@ -20,7 +22,13 @@ public class ProfileController implements AutoCloseable {
     private void showUser(User user) {
         nameLabel.setText(user == null ? "Choose a user on the Messages screen" : user.getFullName());
         usernameLabel.setText(user == null ? "" : "@" + user.getUsername());
+        usernameLabel.setVisible(user != null);
+        usernameLabel.setManaged(user != null);
         phoneLabel.setText(user == null ? "" : user.getPhoneNumber());
+        if (detailsBox != null) {
+            detailsBox.setVisible(user != null);
+            detailsBox.setManaged(user != null);
+        }
     }
 
     @Override public void close() {

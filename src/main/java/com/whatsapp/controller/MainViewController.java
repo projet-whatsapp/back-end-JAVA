@@ -71,8 +71,19 @@ public class MainViewController implements AutoCloseable {
             FXMLLoader loader = new FXMLLoader(url);
             Node screen = loader.load();
             screens.put(section, screen);
-            if (loader.getController() instanceof AutoCloseable controller) {
+            Object loadedController = loader.getController();
+            if (loadedController instanceof AutoCloseable controller) {
                 controllers.put(section, controller);
+            }
+            if (loadedController instanceof WelcomeViewController welcomeController) {
+                welcomeController.setNavigationHandler(target -> {
+                    sidebarController.selectSection(target);
+                    showScreen(target);
+                    if ("messages".equals(target)
+                            && controllers.get("messages") instanceof MessagesController messagesController) {
+                        messagesController.focusContactInput();
+                    }
+                });
             }
 
             contentArea.getChildren().setAll(screen);
