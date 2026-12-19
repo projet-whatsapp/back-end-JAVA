@@ -195,4 +195,28 @@ public class UserDAO {
 
         return user;
     }
+
+    // 6. Modifier le statut en ligne / hors ligne
+    public boolean updateUserStatus(long id, boolean isOnline) {
+
+        String sql = "UPDATE users SET is_online = ? WHERE id = ?";
+
+        try (Connection con = db.seConnecter()) {
+
+            if (con == null) return false;
+
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+
+                ps.setBoolean(1, isOnline);
+                ps.setLong(2, id);
+
+                return ps.executeUpdate() > 0;
+            }
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
 }
