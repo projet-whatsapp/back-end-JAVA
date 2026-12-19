@@ -1,5 +1,9 @@
 package com.whatsapp.server;
 
+import com.whatsapp.repository.ConversationRepository;
+import com.whatsapp.repository.MessageRepository;
+import java.util.Map;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.whatsapp.dao.UserDAO;
@@ -27,6 +31,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final Socket socket;
     private final ClientManager clientManager;
     private final ChatRepository repository;
+    private final MessageRepository messageRepository = new MessageRepository();
+    private final ConversationRepository conversationRepository = new ConversationRepository();
+
     private final UUID clientId = UUID.randomUUID();
     private final Object writeLock = new Object();
     private final CountDownLatch finished = new CountDownLatch(1);
@@ -150,6 +157,12 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "OPEN_CONVERSATION" -> repository.openDirectConversation(requireUser(), requiredLong(payload, "contactUserId"));
                 case "LIST_MESSAGES" -> repository.listMessages(requireUser(), requiredLong(payload, "conversationId"));
                 case "SEND_MESSAGE" -> sendChatMessage(requireUser(), requiredLong(payload, "conversationId"), requiredString(payload, "content"));
+                case "MARK_READ" -> Map.of("updated", messageRepository.markAsRead(requireUser(), requiredLong(payload, "conversationId")));
+                case "DELETE_MESSAGE" -> {
+                    messageRepository.deleteMessage(requireUser(), requiredLong(payload, "messageId"));
+                    yield Map.of("deleted", true);
+                }
+                case "LIST_PARTICIPANTS" -> conversationRepository.getParticipants(requireUser(), requiredLong(payload, "conversationId"));
                 default -> throw new IllegalArgumentException("Unknown command.");
             };
             sendMessage(Protocol.JSON.toJson(Envelope.response(request, result)));
