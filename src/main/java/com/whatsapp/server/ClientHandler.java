@@ -27,18 +27,23 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final Socket socket;
     private final ClientManager clientManager;
     private final ChatRepository repository;
+    private final UserDAO userDAO;
     private final UUID clientId = UUID.randomUUID();
     private final Object writeLock = new Object();
     private final CountDownLatch finished = new CountDownLatch(1);
-    private final UserDAO userDAO = new UserDAO();
     private BufferedWriter output;
     private volatile Long userId;
     private User authenticatedUser;
 
     public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository) {
+        this(socket, clientManager, repository, new UserDAO());
+    }
+
+    public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository, UserDAO userDAO) {
         this.socket = socket;
         this.clientManager = clientManager;
         this.repository = repository;
+        this.userDAO = userDAO;
     }
 
     public UUID getClientId() { return clientId; }
@@ -80,6 +85,76 @@ public class ClientHandler implements Runnable, AutoCloseable {
             try { clientManager.removeClient(this, repository); }
             finally { finished.countDown(); }
         }
+    }
+
+    // Authentifier la connexion courante (commande LOGIN du protocole JSON)
+    private User login(JsonObject payload) {
+        if (authenticatedUser != null) {
+            throw new IllegalStateException("This connection is already authenticated.");
+        }
+        String identifier = requiredString(payload, "identifier");
+        String password = requiredString(payload, "password");
+
+        User user = userDAO.authenticateByIdentifier(identifier, password);
+        if (user == null) {
+            throw new IllegalArgumentException("Wrong phone number, username, or password.");
+        }
+
+        authenticatedUser = user;
+        userId = user.getId();
+        userDAO.updateUserStatus(user.getId(), true);
+        System.out.println("Authenticated user: " + user.getUsername());
+        return sanitize(user);
+    }
+
+    // Créer un compte et authentifier la connexion courante (commande REGISTER)
+    private User register(JsonObject payload) {
+        if (authenticatedUser != null) {
+            throw new IllegalStateException("This connection is already authenticated.");
+        }
+        String fullName = requiredString(payload, "fullName");
+        String username = requiredString(payload, "username");
+        String phoneNumber = requiredString(payload, "phoneNumber");
+        String password = requiredString(payload, "password");
+
+        if (password.length() < 8) {
+            throw new IllegalArgumentException("The password must contain at least 8 characters.");
+        }
+        if (userDAO.findByPhoneNumber(phoneNumber) != null) {
+            throw new IllegalArgumentException("That phone number is already registered.");
+        }
+        if (userDAO.findByUsername(username) != null) {
+            throw new IllegalArgumentException("That username is already taken.");
+        }
+
+        User user = new User(username, fullName, phoneNumber, password);
+        if (!userDAO.addUser(user)) {
+            throw new IllegalArgumentException("The account could not be created. Check the phone number format.");
+        }
+
+        User registered = userDAO.findByPhoneNumber(phoneNumber);
+        authenticatedUser = registered;
+        userId = registered.getId();
+        userDAO.updateUserStatus(registered.getId(), true);
+        System.out.println("Registered user: " + registered.getUsername());
+        return sanitize(registered);
+    }
+
+    // Déconnecter la session courante sans fermer la connexion
+    private Void logout() {
+        User user = authenticatedUser;
+        if (user != null) {
+            userDAO.updateUserStatus(user.getId(), false);
+            authenticatedUser = null;
+            userId = null;
+        }
+        return null;
+    }
+
+    // Ne jamais renvoyer le mot de passe (ou son hash) au client
+    private static User sanitize(User user) {
+        user.setPassword(null);
+        return user;
     }
 
     // Traiter la demande d'authentification
@@ -141,6 +216,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
             JsonObject payload = request.payload() != null && request.payload().isJsonObject()
                     ? request.payload().getAsJsonObject() : new JsonObject();
             Object result = switch (request.type()) {
+                case "LOGIN" -> login(payload);
+                case "REGISTER" -> register(payload);
+                case "LOGOUT" -> logout();
                 case "LIST_USERS" -> repository.listUsers();
                 // Temporary local integration only; the authentication module will replace this selection.
                 case "SELECT_USER" -> selectUser(requiredLong(payload, "userId"));

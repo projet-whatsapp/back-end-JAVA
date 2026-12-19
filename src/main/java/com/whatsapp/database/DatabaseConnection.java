@@ -7,7 +7,26 @@ import java.sql.SQLException;
 /** Opens a new connection for each repository operation. */
 public class DatabaseConnection {
 
+    private final ConnectionSource connectionSource;
+
+    public DatabaseConnection() {
+        this(null);
+    }
+
+    /** Binds every operation to a caller-supplied connection, e.g. a disposable test schema. */
+    public DatabaseConnection(ConnectionSource connectionSource) {
+        this.connectionSource = connectionSource;
+    }
+
+    @FunctionalInterface
+    public interface ConnectionSource {
+        Connection open() throws SQLException;
+    }
+
     public Connection openConnection() throws SQLException {
+        if (connectionSource != null) {
+            return connectionSource.open();
+        }
         return DriverManager.getConnection(
                 setting("whatsapp.db.url", "WHATSAPP_DB_URL", "jdbc:mysql://localhost:3306/app_whatsapp"),
                 setting("whatsapp.db.user", "WHATSAPP_DB_USER", "root"),

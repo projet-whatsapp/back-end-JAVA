@@ -2,7 +2,7 @@ package com.whatsapp.controller;
 
 import com.whatsapp.model.User;
 import com.whatsapp.ui.auth.AuthService;
-import com.whatsapp.ui.auth.StubAuthService;
+import com.whatsapp.ui.auth.SocketAuthService;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -46,7 +46,7 @@ public class SignupController {
     @FXML private Label authBannerLabel;
     @FXML private Button submitButton;
 
-    private AuthService authService = new StubAuthService();
+    private AuthService authService = new SocketAuthService();
     private Runnable onShowLogin = () -> { };
     private Consumer<User> onRegistered = user -> { };
     private boolean submitting;
