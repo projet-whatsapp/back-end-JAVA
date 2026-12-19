@@ -8,8 +8,13 @@ import javafx.scene.layout.StackPane;
 
 import java.io.IOException;
 import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
 
-public class MainViewController {
+public class MainViewController implements AutoCloseable {
+
+    private final Map<String, Node> screens = new HashMap<>();
+    private final Map<String, AutoCloseable> controllers = new HashMap<>();
 
     @FXML
     private StackPane contentArea;
@@ -22,11 +27,15 @@ public class MainViewController {
 
         sidebarController.setNavigationHandler(this::showScreen);
 
-        // Display welcome screen when application starts
-        showScreen("welcome");
+        showScreen("messages");
     }
 
     private void showScreen(String section) {
+
+        if (screens.containsKey(section)) {
+            contentArea.getChildren().setAll(screens.get(section));
+            return;
+        }
 
         String resource = switch (section) {
 
@@ -59,7 +68,12 @@ public class MainViewController {
                 );
             }
 
-            Node screen = FXMLLoader.load(url);
+            FXMLLoader loader = new FXMLLoader(url);
+            Node screen = loader.load();
+            screens.put(section, screen);
+            if (loader.getController() instanceof AutoCloseable controller) {
+                controllers.put(section, controller);
+            }
 
             contentArea.getChildren().setAll(screen);
 
@@ -69,5 +83,18 @@ public class MainViewController {
                     "Unable to load screen: " + section, e
             );
         }
+    }
+
+    @Override
+    public void close() {
+        controllers.values().forEach(controller -> {
+            try {
+                controller.close();
+            } catch (Exception e) {
+                System.err.println("Unable to close screen: " + e.getMessage());
+            }
+        });
+        controllers.clear();
+        screens.clear();
     }
 }
