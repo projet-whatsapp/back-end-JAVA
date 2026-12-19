@@ -7,7 +7,7 @@ import org.mindrot.jbcrypt.BCrypt;
 
 public class AuthService {
 
-    private UserDAO userDAO = new UserDAO();
+    private final UserDAO userDAO = new UserDAO();
 
     // Utilisateur actuellement connecté
     private User currentUser;
@@ -58,11 +58,17 @@ public class AuthService {
     }
 
     // 2. AUTHENTIFICATION (LOGIN)
+
     public String login(String phoneNumber, String password) {
+
+        // Vérifier si un utilisateur est déjà connecté
+        if (currentUser != null) {
+            return "Un utilisateur est déjà connecté !";
+        }
 
         // Vérifier les champs
         if (phoneNumber == null || password == null ||
-                phoneNumber.trim().isEmpty() || password.isEmpty()) {
+                phoneNumber.trim().isEmpty() || password.trim().isEmpty()) {
 
             return "Veuillez remplir tous les champs !";
         }
@@ -96,6 +102,7 @@ public class AuthService {
             return "Erreur lors de la connexion !";
         }
     }
+
 
     // 3. DECONNEXION (LOGOUT)
     public String logout() {
