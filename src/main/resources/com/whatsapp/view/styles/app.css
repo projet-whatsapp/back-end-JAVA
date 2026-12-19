@@ -717,3 +717,185 @@
     -fx-text-fill: -color-text;
     -fx-font-size: 14px;
 }
+
+.profile-sign-out {
+    -fx-margin: 16 0 0 0;
+    -fx-background-color: -color-hover;
+    -fx-text-fill: -color-text;
+    -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-padding: 9 16 9 16;
+    -fx-font-size: 13px;
+    -fx-cursor: hand;
+}
+
+.profile-sign-out:hover {
+    -fx-background-color: #58346E;
+}
+
+.profile-sign-out:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+/* =================================
+   AUTHENTICATION (LOGIN / SIGNUP)
+   ================================= */
+
+.auth-screen,
+.auth-screen > .viewport {
+    -fx-background-color: -color-bg;
+}
+
+.auth-screen {
+    -fx-padding: 24;
+}
+
+.auth-scroll-content {
+    -fx-padding: 8;
+    -fx-alignment: CENTER;
+}
+
+.auth-card {
+    -fx-spacing: 14px;
+    -fx-padding: 30 36 26 36;
+    -fx-background-color: -color-panel;
+    -fx-background-radius: 16px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 16px;
+    -fx-pref-width: 430px;
+    -fx-max-width: 430px;
+}
+
+.auth-header {
+    -fx-margin: 0 0 4 0;
+}
+
+.auth-logo {
+    -fx-pref-width: 58px;
+    -fx-pref-height: 58px;
+    -fx-min-width: 58px;
+    -fx-min-height: 58px;
+    -fx-max-width: 58px;
+    -fx-max-height: 58px;
+    -fx-background-color: -color-primary-strong;
+    -fx-background-radius: 18px;
+    -fx-border-color: -color-primary-border;
+    -fx-border-radius: 18px;
+    -fx-border-width: 1px;
+    -fx-margin: 0 0 4 0;
+}
+
+.auth-logo .ikonli-font-icon {
+    -fx-icon-color: -color-on-primary;
+}
+
+.auth-title {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.auth-subtitle {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 13px;
+}
+
+.auth-banner {
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-padding: 10 12 10 12;
+}
+
+.auth-screen .text-field,
+.auth-screen .password-field {
+    -fx-background-color: -color-input;
+    -fx-text-fill: -color-text;
+    -fx-prompt-text-fill: -color-text-muted;
+    -fx-background-radius: 8px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1px;
+    -fx-padding: 9 38 9 12;
+    -fx-font-size: 13px;
+}
+
+.auth-screen .text-field:focused,
+.auth-screen .password-field:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.auth-screen .text-field.error,
+.auth-screen .password-field.error {
+    -fx-border-color: -color-danger;
+}
+
+.auth-screen .button {
+    -fx-background-color: -color-hover;
+    -fx-text-fill: -color-text;
+    -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-padding: 9 14 9 14;
+    -fx-font-size: 13px;
+    -fx-cursor: hand;
+}
+
+.auth-screen .button:hover {
+    -fx-background-color: #58346E;
+}
+
+.auth-screen .primary-button {
+    -fx-background-color: -color-primary;
+    -fx-text-fill: -color-on-primary;
+}
+
+.auth-screen .primary-button:hover {
+    -fx-background-color: -color-primary-hover;
+}
+
+.auth-screen .auth-submit {
+    -fx-padding: 10 14 10 14;
+    -fx-font-weight: bold;
+}
+
+.auth-screen .password-toggle {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 6 10 6 6;
+}
+
+.auth-screen .password-toggle .ikonli-font-icon {
+    -fx-icon-color: -color-text-muted;
+}
+
+.auth-screen .password-toggle:hover {
+    -fx-background-color: transparent;
+}
+
+.auth-screen .password-toggle:hover .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+}
+
+.auth-screen .link-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -color-accent;
+    -fx-font-weight: bold;
+    -fx-padding: 4 6 4 6;
+}
+
+.auth-screen .link-button:hover {
+    -fx-background-color: transparent;
+    -fx-text-fill: -color-on-primary;
+    -fx-underline: true;
+}
+
+.auth-screen .scroll-bar {
+    -fx-background-color: transparent;
+}
+
+.auth-screen .scroll-bar .thumb {
+    -fx-background-color: -color-divider;
+    -fx-background-radius: 4px;
+}

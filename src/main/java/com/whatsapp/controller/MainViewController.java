@@ -1,9 +1,12 @@
-
 package com.whatsapp.controller;
 
+import com.whatsapp.ui.ChatSession;
+import com.whatsapp.ui.auth.AuthService;
+import com.whatsapp.ui.auth.StubAuthService;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 
 import java.io.IOException;
@@ -15,9 +18,16 @@ public class MainViewController implements AutoCloseable {
 
     private final Map<String, Node> screens = new HashMap<>();
     private final Map<String, AutoCloseable> controllers = new HashMap<>();
+    private final AuthService authService = new StubAuthService();
+
+    @FXML
+    private BorderPane appShell;
 
     @FXML
     private StackPane contentArea;
+
+    @FXML
+    private Node sidebar;
 
     @FXML
     private SidebarController sidebarController;
@@ -27,10 +37,13 @@ public class MainViewController implements AutoCloseable {
 
         sidebarController.setNavigationHandler(this::showScreen);
 
-        showScreen("messages");
+        showScreen("login");
     }
 
     private void showScreen(String section) {
+
+        boolean authScreen = "login".equals(section) || "signup".equals(section);
+        appShell.setLeft(authScreen ? null : sidebar);
 
         if (screens.containsKey(section)) {
             contentArea.getChildren().setAll(screens.get(section));
@@ -38,6 +51,12 @@ public class MainViewController implements AutoCloseable {
         }
 
         String resource = switch (section) {
+
+            case "login" ->
+                    "/com/whatsapp/view/screens/login-view.fxml";
+
+            case "signup" ->
+                    "/com/whatsapp/view/screens/signup-view.fxml";
 
             case "welcome" ->
                     "/com/whatsapp/view/screens/welcome-view.fxml";
@@ -75,6 +94,23 @@ public class MainViewController implements AutoCloseable {
             if (loadedController instanceof AutoCloseable controller) {
                 controllers.put(section, controller);
             }
+            if (loadedController instanceof LoginController loginController) {
+                loginController.setAuthService(authService);
+                loginController.setOnShowSignup(() -> showScreen("signup"));
+                loginController.setOnDevMode(() -> enterMainApp(null));
+                loginController.setOnAuthenticated(this::enterMainApp);
+            }
+            if (loadedController instanceof SignupController signupController) {
+                signupController.setAuthService(authService);
+                signupController.setOnShowLogin(() -> showScreen("login"));
+                signupController.setOnRegistered(user -> {
+                    showScreen("login");
+                    if (controllers.get("login") instanceof LoginController loginController) {
+                        loginController.prefillIdentifier(user == null ? "" : user.getUsername());
+                        loginController.showNotice("Account created! Sign in with your new credentials.", true);
+                    }
+                });
+            }
             if (loadedController instanceof WelcomeViewController welcomeController) {
                 welcomeController.setNavigationHandler(target -> {
                     sidebarController.selectSection(target);
@@ -85,6 +121,9 @@ public class MainViewController implements AutoCloseable {
                     }
                 });
             }
+            if (loadedController instanceof ProfileController profileController) {
+                profileController.setOnSignOut(() -> showScreen("login"));
+            }
 
             contentArea.getChildren().setAll(screen);
 
@@ -94,6 +133,12 @@ public class MainViewController implements AutoCloseable {
                     "Unable to load screen: " + section, e
             );
         }
+    }
+
+    private void enterMainApp(com.whatsapp.model.User user) {
+        if (user != null) ChatSession.getInstance().setCurrentUser(user);
+        sidebarController.selectSection("messages");
+        showScreen("messages");
     }
 
     @Override
