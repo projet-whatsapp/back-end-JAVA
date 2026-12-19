@@ -16,6 +16,9 @@ import java.util.function.Consumer;
 public class SidebarController {
 
     @FXML
+    private Button homeButton;
+
+    @FXML
     private Button messagesButton;
 
     @FXML
@@ -42,6 +45,22 @@ public class SidebarController {
 
     public void setNavigationHandler(Consumer<String> handler) {
         this.navigationHandler = Objects.requireNonNull(handler);
+    }
+
+    public void selectSection(String section) {
+        switch (section) {
+            case "welcome" -> setActive(homeButton);
+            case "messages" -> setActive(messagesButton);
+            case "calls" -> setActive(callsButton);
+            case "groups" -> setActive(groupsButton);
+            case "profile" -> setActive(profileButton);
+            default -> { }
+        }
+    }
+
+    @FXML
+    private void showHome() {
+        navigate("welcome", homeButton);
     }
 
     @FXML
@@ -74,6 +93,7 @@ public class SidebarController {
     private void setActive(Button selected) {
 
         List<Button> buttons = List.of(
+                homeButton,
                 messagesButton,
                 callsButton,
                 groupsButton,

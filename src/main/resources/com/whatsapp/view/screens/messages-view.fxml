@@ -1,13 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      alignment="CENTER"
-      spacing="12"
-      styleClass="screen-placeholder">
-    <Label text="Messages" styleClass="screen-title"/>
-    <Label text="Your conversations will appear here."
-           styleClass="screen-subtitle"
-           wrapText="true"/>
-</VBox>
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.whatsapp.controller.MessagesController"
+            stylesheets="@../styles/app.css" styleClass="chat-screen">
+    <top>
+        <VBox spacing="12" styleClass="connection-bar">
+            <HBox spacing="12" alignment="CENTER_LEFT">
+                <Label text="Messages" styleClass="screen-title"/>
+                <Region fx:id="statusDot" styleClass="status-dot"/>
+                <Label fx:id="connectionLabel" text="Disconnected" styleClass="muted-label"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="connectButton" text="Connect" onAction="#connect"/>
+                <Button fx:id="refreshButton" text="Refresh" onAction="#refresh"/>
+            </HBox>
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <Label text="Test as existing user" styleClass="muted-label" labelFor="$userSelector"/>
+                <ComboBox fx:id="userSelector" promptText="Choose a database user" prefWidth="280"
+                          accessibleText="Choose a database user"/>
+                <Button fx:id="useUserButton" text="Use this user" onAction="#useUser"/>
+            </HBox>
+        </VBox>
+    </top>
+    <left>
+        <VBox spacing="10" prefWidth="300" minWidth="260" styleClass="conversation-panel">
+            <Label text="Contacts" styleClass="section-title"/>
+            <Label text="Add by username or phone" styleClass="field-label" labelFor="$contactInput"/>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <TextField fx:id="contactInput" promptText="Username or phone" onAction="#addContact"
+                           accessibleText="Username or phone number" HBox.hgrow="ALWAYS"/>
+                <Button fx:id="addContactButton" text="Add" onAction="#addContact"
+                        accessibleText="Add existing contact"/>
+            </HBox>
+            <Label fx:id="contactErrorLabel" styleClass="field-error" wrapText="true"
+                   visible="false" managed="false"/>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <ComboBox fx:id="contactSelector" promptText="Choose a contact" maxWidth="Infinity"
+                          accessibleText="Choose a contact" HBox.hgrow="ALWAYS"/>
+                <Button fx:id="openChatButton" text="Open chat" onAction="#openChat"/>
+            </HBox>
+            <Separator/>
+            <Label text="Conversations" styleClass="section-title"/>
+            <ListView fx:id="conversationList" VBox.vgrow="ALWAYS"/>
+        </VBox>
+    </left>
+    <center>
+        <VBox spacing="12" styleClass="message-panel">
+            <Label fx:id="conversationTitle" text="Messages" styleClass="section-title"/>
+            <StackPane VBox.vgrow="ALWAYS">
+                <ListView fx:id="messageList" styleClass="message-list"/>
+                <Button fx:id="scrollBottomButton" text="New messages" onAction="#scrollToBottom"
+                        styleClass="scroll-bottom-button" StackPane.alignment="BOTTOM_CENTER"
+                        translateY="-12" visible="false" managed="false"/>
+            </StackPane>
+            <HBox spacing="10" alignment="BOTTOM_RIGHT">
+                <TextArea fx:id="messageInput" promptText="Write a message… (Ctrl+Enter to send)"
+                          accessibleText="Write a message" wrapText="true" prefRowCount="2"
+                          HBox.hgrow="ALWAYS"/>
+                <Button fx:id="sendButton" text="Send" onAction="#sendMessage" styleClass="primary-button"/>
+            </HBox>
+        </VBox>
+    </center>
+    <bottom>
+        <HBox fx:id="feedbackBanner" spacing="10" alignment="CENTER_LEFT"
+              styleClass="feedback-banner" visible="false" managed="false">
+            <FontIcon fx:id="feedbackIcon" iconLiteral="mdi2i-information-outline"/>
+            <Label fx:id="feedbackLabel" wrapText="true" maxWidth="Infinity"
+                   styleClass="feedback-label" HBox.hgrow="ALWAYS"/>
+            <Button fx:id="dismissFeedbackButton" onAction="#dismissFeedback"
+                    styleClass="banner-dismiss-button" accessibleText="Dismiss notification">
+                <graphic>
+                    <FontIcon iconLiteral="mdi2c-close" iconSize="16"/>
+                </graphic>
+            </Button>
+        </HBox>
+    </bottom>
+</BorderPane>

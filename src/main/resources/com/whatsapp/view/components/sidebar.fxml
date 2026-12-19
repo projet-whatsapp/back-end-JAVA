@@ -1,6 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
@@ -11,9 +13,22 @@
       fx:controller="com.whatsapp.controller.SidebarController"
       styleClass="sidebar"
       alignment="TOP_CENTER"
-      spacing="17">
+      spacing="16">
 
     <children>
+
+        <Button fx:id="homeButton"
+                onAction="#showHome"
+                styleClass="nav-button"
+                accessibleText="Home">
+            <graphic>
+                <FontIcon iconLiteral="mdi2h-home-outline"
+                          iconSize="24"/>
+            </graphic>
+            <tooltip>
+                <Tooltip text="Home"/>
+            </tooltip>
+        </Button>
 
         <Button fx:id="messagesButton"
                 onAction="#showMessages"
@@ -23,6 +38,9 @@
                 <FontIcon iconLiteral="mdi2m-message-text-outline"
                           iconSize="24"/>
             </graphic>
+            <tooltip>
+                <Tooltip text="Messages"/>
+            </tooltip>
         </Button>
 
         <Button fx:id="callsButton"
@@ -33,6 +51,9 @@
                 <FontIcon iconLiteral="mdi2p-phone-outline"
                           iconSize="24"/>
             </graphic>
+            <tooltip>
+                <Tooltip text="Calls"/>
+            </tooltip>
         </Button>
 
         <Button fx:id="groupsButton"
@@ -43,6 +64,9 @@
                 <FontIcon iconLiteral="mdi2a-account-group-outline"
                           iconSize="24"/>
             </graphic>
+            <tooltip>
+                <Tooltip text="Groups"/>
+            </tooltip>
         </Button>
 
         <Region VBox.vgrow="ALWAYS"/>
@@ -61,6 +85,9 @@
                               iconSize="34"/>
                 </StackPane>
             </graphic>
+            <tooltip>
+                <Tooltip text="Profile"/>
+            </tooltip>
         </Button>
 
     </children>
