@@ -13,10 +13,20 @@ public class UserDAO {
 
     private DatabaseConnection db = new DatabaseConnection();
 
-    // 1. Ajouter un utilisateur
+    // Vérifier que le numéro contient exactement 10 chiffres
+    private boolean isValidPhoneNumber(String phoneNumber) {
+        return phoneNumber != null && phoneNumber.matches("\\d{10}");
+    }
 
     // 1. Ajouter un utilisateur
     public boolean addUser(User user) {
+
+        // Vérifier le numéro de téléphone
+        if (!isValidPhoneNumber(user.getPhoneNumber())) {
+            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+            return false;
+        }
+
         // Vérifier si le numéro existe déjà
         if (findByPhoneNumber(user.getPhoneNumber()) != null) {
             System.out.println("Ce numéro de téléphone existe déjà !");
@@ -56,7 +66,6 @@ public class UserDAO {
             return false;
         }
     }
-
 
     // 2. Rechercher un utilisateur par numéro de téléphone
     public User findByPhoneNumber(String phone) {
@@ -114,6 +123,12 @@ public class UserDAO {
 
     // 4. Modifier un utilisateur
     public boolean updateUser(User user) {
+
+        // Vérifier le numéro de téléphone
+        if (!isValidPhoneNumber(user.getPhoneNumber())) {
+            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+            return false;
+        }
 
         String sql = "UPDATE users SET username = ?, full_name = ?, " +
                 "phone_number = ?, profile_picture = ?, is_online = ?, last_seen = ? " +
@@ -184,11 +199,13 @@ public class UserDAO {
         user.setOnline(rs.getBoolean("is_online"));
 
         Timestamp lastSeen = rs.getTimestamp("last_seen");
+
         if (lastSeen != null) {
             user.setLastSeen(lastSeen.toLocalDateTime());
         }
 
         Timestamp createdAt = rs.getTimestamp("created_at");
+
         if (createdAt != null) {
             user.setCreatedAt(createdAt.toLocalDateTime());
         }
@@ -226,5 +243,4 @@ public class UserDAO {
             return false;
         }
     }
-
 }
