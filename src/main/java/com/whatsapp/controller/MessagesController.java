@@ -128,6 +128,8 @@ public class MessagesController implements AutoCloseable {
                 String text = message.getContent() == null ? "" : message.getContent();
                 TextArea content = new TextArea(text);
                 content.setEditable(false);
+
+
                 content.setWrapText(true);
                 content.getStyleClass().add("message-text-area");
 
@@ -372,6 +374,7 @@ public class MessagesController implements AutoCloseable {
             messageList.getItems().forEach(message -> merged.put(message.getId(), message));
             messages.forEach(message -> merged.put(message.getId(), message));
             messageList.getItems().setAll(merged.values());
+
             scrollToLatest();
             client.markRead(conversation.getId());
         });
@@ -426,6 +429,7 @@ public class MessagesController implements AutoCloseable {
         loadConversations(0);
     }
 
+
     private void installScrollListener() {
         if (verticalScrollBar != null) return;
         for (Node node : messageList.lookupAll(".scroll-bar")) {
@@ -452,6 +456,7 @@ public class MessagesController implements AutoCloseable {
     private void scrollToBottom() {
         scrollToLatest();
     }
+
 
     private void scrollToLatest() {
         if (!messageList.getItems().isEmpty()) messageList.scrollTo(messageList.getItems().size() - 1);
