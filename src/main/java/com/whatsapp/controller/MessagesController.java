@@ -120,11 +120,14 @@ public class MessagesController implements AutoCloseable {
 
                 boolean own = session.getCurrentUser() != null
                         && message.getSenderId() == session.getCurrentUser().getId();
-                String time = message.getSentAt() == null ? ""
-                        : message.getSentAt().format(DateTimeFormatter.ofPattern("dd MMM HH:mm"));
+                String time = message.getSentAt() == null ? "" : message.getSentAt().format(TIME_FORMAT);
                 String status = own && message.getStatus() != null ? " · " + message.getStatus() : "";
-                Label author = new Label((own ? "You" : message.getSenderName()) + " · " + time + status);                author.getStyleClass().add("message-author");
-                Label content = new Label(message.getContent());
+                Label author = new Label((own ? "You" : message.getSenderName()) + " · " + time + status);
+                author.getStyleClass().add("message-author");
+
+                String text = message.getContent() == null ? "" : message.getContent();
+                TextArea content = new TextArea(text);
+                content.setEditable(false);
                 content.setWrapText(true);
                 content.getStyleClass().add("message-text-area");
 
@@ -369,8 +372,6 @@ public class MessagesController implements AutoCloseable {
             messageList.getItems().forEach(message -> merged.put(message.getId(), message));
             messages.forEach(message -> merged.put(message.getId(), message));
             messageList.getItems().setAll(merged.values());
-            messageList.getItems().forEach(message -> merged.put(message.getId(), message));
-            messageList.getItems().setAll(merged.values());
             scrollToLatest();
             client.markRead(conversation.getId());
         });
@@ -424,6 +425,34 @@ public class MessagesController implements AutoCloseable {
         }
         loadConversations(0);
     }
+
+    private void installScrollListener() {
+        if (verticalScrollBar != null) return;
+        for (Node node : messageList.lookupAll(".scroll-bar")) {
+            if (node instanceof ScrollBar scrollBar && scrollBar.getOrientation() == Orientation.VERTICAL) {
+                verticalScrollBar = scrollBar;
+                verticalScrollBar.valueProperty().addListener((o, old, value) -> {
+                    if (isNearBottom()) resetNewMessageIndicator();
+                });
+                return;
+            }
+        }
+        if (!closed && scrollListenerRetries++ < 10) {
+            Platform.runLater(this::installScrollListener);
+        }
+    }
+
+    private boolean isNearBottom() {
+        if (verticalScrollBar == null) installScrollListener();
+        return verticalScrollBar == null || verticalScrollBar.isDisabled()
+                || verticalScrollBar.getMax() - verticalScrollBar.getValue() <= NEAR_BOTTOM_THRESHOLD;
+    }
+
+    @FXML
+    private void scrollToBottom() {
+        scrollToLatest();
+    }
+
     private void scrollToLatest() {
         if (!messageList.getItems().isEmpty()) messageList.scrollTo(messageList.getItems().size() - 1);
         resetNewMessageIndicator();

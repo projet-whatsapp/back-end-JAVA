@@ -11,11 +11,19 @@ import java.util.List;
 
 public class UserDAO {
 
-    private DatabaseConnection db = new DatabaseConnection();
+    private DatabaseConnection db;
 
-    // Vérifier que le numéro contient exactement 10 chiffres
+    public UserDAO() {
+        this(new DatabaseConnection());
+    }
+
+    public UserDAO(DatabaseConnection db) {
+        this.db = db;
+    }
+
+    // Vérifier que le numéro contient 8 à 15 chiffres, avec un '+' optionnel
     private boolean isValidPhoneNumber(String phoneNumber) {
-        return phoneNumber != null && phoneNumber.matches("\\d{10}");
+        return phoneNumber != null && phoneNumber.matches("^\\+?[0-9]{8,15}$");
     }
 
     // 1. Ajouter un utilisateur
@@ -89,7 +97,35 @@ public class UserDAO {
         return null;
     }
 
-    // 3. Récupérer tous les utilisateurs
+    // 3. Rechercher un utilisateur par nom d'utilisateur
+    public User findByUsername(String username) {
+
+        String sql = "SELECT * FROM users WHERE username = ?";
+
+        try (Connection con = db.seConnecter()) {
+
+            if (con == null) return null;
+
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+
+                ps.setString(1, username);
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    if (rs.next()) {
+                        return mapUser(rs);
+                    }
+                }
+            }
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return null;
+    }
+
+    // 4. Récupérer tous les utilisateurs
     public List<User> findAll() {
 
         List<User> users = new ArrayList<>();
@@ -115,7 +151,7 @@ public class UserDAO {
         return users;
     }
 
-    // 4. Modifier un utilisateur
+    // 5. Modifier un utilisateur
     public boolean updateUser(User user) {
 
         if (!isValidPhoneNumber(user.getPhoneNumber())) {
@@ -156,7 +192,7 @@ public class UserDAO {
         }
     }
 
-    // 5. Supprimer un utilisateur
+    // 6. Supprimer un utilisateur
     public boolean deleteUser(long id) {
 
         String sql = "DELETE FROM users WHERE id = ?";
@@ -178,7 +214,7 @@ public class UserDAO {
         }
     }
 
-    // 6. Convertir ResultSet en objet User
+    // 7. Convertir ResultSet en objet User
     private User mapUser(ResultSet rs) throws SQLException {
 
         User user = new User();
@@ -206,7 +242,7 @@ public class UserDAO {
         return user;
     }
 
-    // 7. Modifier le statut en ligne / hors ligne
+    // 8. Modifier le statut en ligne / hors ligne
     public boolean updateUserStatus(long id, boolean isOnline) {
 
         String sql;
@@ -235,7 +271,7 @@ public class UserDAO {
         }
     }
 
-    // 8. Authentifier un utilisateur
+    // 9. Authentifier un utilisateur par numéro de téléphone
     public User authenticate(String phone, String password) {
 
         if (!isValidPhoneNumber(phone)
@@ -245,6 +281,31 @@ public class UserDAO {
         }
 
         User user = findByPhoneNumber(phone);
+
+        if (user == null) {
+            return null;
+        }
+
+        if (BCrypt.checkpw(password, user.getPassword())) {
+            return user;
+        }
+
+        return null;
+    }
+
+    // 10. Authentifier un utilisateur par numéro ou par nom d'utilisateur
+    public User authenticateByIdentifier(String identifier, String password) {
+
+        if (identifier == null || identifier.trim().isEmpty()
+                || password == null || password.isEmpty()) {
+            return null;
+        }
+
+        String lookup = identifier.trim();
+        User user = findByPhoneNumber(lookup);
+        if (user == null) {
+            user = findByUsername(lookup);
+        }
 
         if (user == null) {
             return null;
