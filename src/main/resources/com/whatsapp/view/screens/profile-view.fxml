@@ -1,13 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.layout.VBox?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.whatsapp.controller.ProfileController"
+      stylesheets="@../styles/app.css"
       alignment="CENTER"
-      spacing="12"
       styleClass="screen-placeholder">
-    <Label text="My Profile" styleClass="screen-title"/>
-    <Label text="Your profile information will appear here."
-           styleClass="screen-subtitle"
-           wrapText="true"/>
+    <VBox styleClass="profile-card">
+        <StackPane styleClass="profile-avatar">
+            <FontIcon iconLiteral="mdi2a-account-circle-outline"/>
+        </StackPane>
+        <Label fx:id="nameLabel" styleClass="profile-name" wrapText="true"/>
+        <Label fx:id="usernameLabel" styleClass="profile-username"/>
+        <VBox fx:id="detailsBox" styleClass="profile-details">
+            <Label text="Phone number" styleClass="profile-detail-label"/>
+            <Label fx:id="phoneLabel" styleClass="profile-detail-value"/>
+        </VBox>
+        <Button fx:id="signOutButton" text="Back to sign in" onAction="#signOut"
+                styleClass="profile-sign-out" maxWidth="Infinity"/>
+    </VBox>
 </VBox>
