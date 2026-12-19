@@ -73,6 +73,8 @@ class FxmlSmokeTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "layout/main-view.fxml",
+            "screens/login-view.fxml",
+            "screens/signup-view.fxml",
             "screens/messages-view.fxml",
             "screens/profile-view.fxml",
             "screens/welcome-view.fxml",
