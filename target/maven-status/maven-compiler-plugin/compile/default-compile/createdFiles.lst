@@ -1,5 +1,6 @@
 com\whatsapp\server\Server.class
 com\whatsapp\ServerLauncher.class
+com\whatsapp\service\AuthService.class
 com\whatsapp\database\DatabaseConnection.class
 com\whatsapp\MainApp.class
 com\whatsapp\server\ClientHandler.class
