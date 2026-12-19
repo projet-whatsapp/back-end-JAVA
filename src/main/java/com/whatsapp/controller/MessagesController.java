@@ -68,8 +68,8 @@ public class MessagesController implements AutoCloseable {
                         && message.getSenderId() == session.getCurrentUser().getId();
                 String time = message.getSentAt() == null ? ""
                         : message.getSentAt().format(DateTimeFormatter.ofPattern("dd MMM HH:mm"));
-                Label author = new Label((own ? "You" : message.getSenderName()) + " · " + time);
-                author.getStyleClass().add("message-author");
+                String status = own && message.getStatus() != null ? " · " + message.getStatus() : "";
+                Label author = new Label((own ? "You" : message.getSenderName()) + " · " + time + status);                author.getStyleClass().add("message-author");
                 Label content = new Label(message.getContent());
                 content.setWrapText(true);
                 content.setMaxWidth(520);
@@ -226,10 +226,13 @@ public class MessagesController implements AutoCloseable {
                     || activeConversation.getId() != conversation.getId()) return;
             // Preserve events that arrived while the history request was in flight.
             TreeMap<Long, Message> merged = new TreeMap<>();
+            messageList.getItems().forEach(message -> merged.put(message.getId(), message));
             messages.forEach(message -> merged.put(message.getId(), message));
+            messageList.getItems().setAll(merged.values());
             messageList.getItems().forEach(message -> merged.put(message.getId(), message));
             messageList.getItems().setAll(merged.values());
             scrollToLatest();
+            client.markRead(conversation.getId());
         });
     }
 
@@ -257,6 +260,9 @@ public class MessagesController implements AutoCloseable {
     private void receiveMessage(Message message) {
         if (session.getCurrentUser() == null) return;
         if (activeConversation != null && activeConversation.getId() == message.getConversationId()) {
+            if (message.getSenderId() != session.getCurrentUser().getId()) {
+                client.markRead(message.getConversationId());
+            }
             if (messageList.getItems().stream().noneMatch(existing -> existing.getId() == message.getId())) {
                 messageList.getItems().add(message);
                 messageList.getItems().sort(Comparator.comparingLong(Message::getId));
@@ -265,7 +271,6 @@ public class MessagesController implements AutoCloseable {
         }
         loadConversations(0);
     }
-
     private void scrollToLatest() {
         if (!messageList.getItems().isEmpty()) messageList.scrollTo(messageList.getItems().size() - 1);
     }
