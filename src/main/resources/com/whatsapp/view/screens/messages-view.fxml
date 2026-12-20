@@ -213,15 +213,16 @@
                 </Button>
 
                 <Button fx:id="voiceButton"
+                        text="Record"
+                        onAction="#toggleVoiceRecording"
                         styleClass="voice-button"
-                        disable="true"
-                        accessibleText="Record voice message (coming soon)">
+                        accessibleText="Record or stop voice message">
                     <graphic>
                         <FontIcon iconLiteral="mdi2m-microphone-outline"
                                   iconSize="19"/>
                     </graphic>
                     <tooltip>
-                        <Tooltip text="Voice messages are coming soon"/>
+                        <Tooltip text="Record or stop a voice message"/>
                     </tooltip>
                 </Button>
 

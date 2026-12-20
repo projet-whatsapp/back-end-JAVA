@@ -1,4 +1,3 @@
-
 package com.whatsapp.controller;
 
 import com.whatsapp.client.ChatClient;
@@ -8,46 +7,64 @@ import com.whatsapp.model.User;
 import com.whatsapp.ui.Avatars;
 import com.whatsapp.ui.ChatSession;
 import com.whatsapp.ui.FeedbackBanner;
+import com.whatsapp.ui.VoiceMessageView;
+
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
-import javafx.geometry.Orientation;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaPlayer;
+import javafx.scene.media.MediaView;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 
+import javax.sound.sampled.AudioFileFormat;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.DataLine;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.TargetDataLine;
+
+import java.io.File;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import java.io.File;
-import javafx.stage.FileChooser;
-import javafx.stage.Window;
-
-import javafx.geometry.Pos;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
-import javafx.scene.layout.StackPane;
-import javafx.scene.media.Media;
-import javafx.scene.media.MediaPlayer;
-import javafx.scene.media.MediaView;
 
 public class MessagesController implements AutoCloseable {
 
     private static final double BUBBLE_WIDTH_RATIO = 0.72;
-    private static final double NEAR_BOTTOM_THRESHOLD = 24;
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("dd MMM HH:mm");
+
+    /** Recording stops by itself after 3 minutes (the server refuses anything longer). */
+    private static final int MAX_VOICE_SECONDS = 180;
+
+    /** 44-byte WAV header + about 0.25 s of 16 kHz / 16-bit / mono audio. */
+    private static final long MIN_VOICE_BYTES = 44 + 8_000;
 
     @FXML private ComboBox<User> userSelector;
     @FXML private ComboBox<User> contactSelector;
@@ -55,30 +72,57 @@ public class MessagesController implements AutoCloseable {
     @FXML private ListView<Message> messageList;
     @FXML private TextField contactInput;
     @FXML private TextArea messageInput;
+
     @FXML private Region statusDot;
     @FXML private Label connectionLabel;
     @FXML private Label contactErrorLabel;
+
     @FXML private HBox feedbackBanner;
     @FXML private FontIcon feedbackIcon;
     @FXML private Label feedbackLabel;
+
     @FXML private Button scrollBottomButton;
     @FXML private Label conversationTitle;
     @FXML private Label conversationSubtitle;
+
     @FXML private Button devToolsToggle;
     @FXML private FontIcon devToolsChevron;
     @FXML private VBox devToolsPanel;
+
     @FXML private Button connectButton;
     @FXML private Button useUserButton;
     @FXML private Button refreshButton;
     @FXML private Button addContactButton;
     @FXML private Button openChatButton;
     @FXML private Button sendButton;
+    @FXML private Button voiceButton;
+
     @FXML private MenuButton attachMenuButton;
     @FXML private HBox attachmentPreview;
 
-
     private File selectedFile;
+
+    /** Recording waiting to be sent (or being recorded). Deleted when removed or sent. */
+    private File recordedAudioFile;
+
     private MediaPlayer previewMediaPlayer;
+
+    /** SCRUM-20: lets the user listen to the recording before sending it. */
+    private VoiceMessageView previewVoiceView;
+
+    // Voice recording
+    private TargetDataLine recordingLine;
+    private Thread recordingThread;
+    private boolean recording = false;
+    private Timeline recordingClock;
+    private long recordingStartedAt;
+
+    private final PauseTransition recordingLimit =
+            new PauseTransition(Duration.seconds(MAX_VOICE_SECONDS));
+
+    /** One player per voice message, kept while its conversation is displayed. */
+    private final Map<Long, VoiceMessageView> voiceViews = new HashMap<>();
+
     private final ChatSession session = ChatSession.getInstance();
     private final ChatClient client = session.getClient();
 
@@ -105,10 +149,20 @@ public class MessagesController implements AutoCloseable {
 
     private long historyRequest;
 
+    // =========================================================
+    // INITIALIZE
+    // =========================================================
+
     @FXML
     private void initialize() {
 
         feedbackTimer.setOnFinished(event -> dismissFeedback());
+
+        recordingLimit.setOnFinished(event -> {
+            if (recording) {
+                stopVoiceRecording(true);
+            }
+        });
 
         userSelector.setCellFactory(list -> userCell());
         userSelector.setButtonCell(userCell());
@@ -127,7 +181,8 @@ public class MessagesController implements AutoCloseable {
 
                 if (empty || item == null) return;
 
-                StackPane avatar = Avatars.create(item.getTitle(), "avatar-md");
+                StackPane avatar =
+                        Avatars.create(item.getTitle(), "avatar-md");
 
                 Label name = new Label(item.getTitle());
                 name.getStyleClass().add("conversation-name");
@@ -137,16 +192,19 @@ public class MessagesController implements AutoCloseable {
                 String timestamp = item.getUpdatedAt() != null
                         ? item.getUpdatedAt().format(TIME_FORMAT)
                         : "New conversation";
+
                 Label meta = new Label(timestamp);
                 meta.getStyleClass().add("conversation-meta");
 
                 VBox body = new VBox(3, name, meta);
                 body.getStyleClass().add("conversation-body");
+
                 HBox.setHgrow(body, Priority.ALWAYS);
 
                 HBox cell = new HBox(11, avatar, body);
                 cell.setAlignment(Pos.CENTER_LEFT);
                 cell.getStyleClass().add("conversation-cell");
+
                 setGraphic(cell);
             }
         });
@@ -163,30 +221,70 @@ public class MessagesController implements AutoCloseable {
                 if (empty || message == null) return;
 
                 boolean own = session.getCurrentUser() != null
-                        && message.getSenderId() == session.getCurrentUser().getId();
-                String time = message.getSentAt() == null ? "" : message.getSentAt().format(TIME_FORMAT);
+                        && message.getSenderId()
+                        == session.getCurrentUser().getId();
+
+                String time = message.getSentAt() == null
+                        ? ""
+                        : message.getSentAt().format(TIME_FORMAT);
+
                 String metaText;
+
                 if (own) {
-                    String status = switch (message.getStatus() == null ? com.whatsapp.model.MessageStatus.SENT : message.getStatus()) {
+
+                    String status = switch (
+                            message.getStatus() == null
+                                    ? com.whatsapp.model.MessageStatus.SENT
+                                    : message.getStatus()
+                            ) {
                         case SENT -> "Sent";
                         case DELIVERED -> "Delivered";
                         case READ -> "Read";
                     };
-                    metaText = time.isEmpty() ? "You" : time + " · " + status;
+
+                    metaText = time.isEmpty()
+                            ? "You"
+                            : time + " · " + status;
+
                 } else {
-                    metaText = time.isEmpty() ? message.getSenderName() : message.getSenderName() + " · " + time;
+
+                    metaText = time.isEmpty()
+                            ? message.getSenderName()
+                            : message.getSenderName() + " · " + time;
                 }
+
                 Label author = new Label(metaText);
                 author.getStyleClass().add("message-author");
 
-                // Message content displayed in a non-editable TextArea.
-                TextArea content = new TextArea(message.getContent());
+                // ---------- SCRUM-20: voice message bubble ----------
+                if (message.isVoice()) {
+
+                    VBox voiceBubble = new VBox(4, author, voiceViewFor(message));
+
+                    voiceBubble.getStyleClass().addAll(
+                            "message-bubble",
+                            own ? "own-message" : "received-message"
+                    );
+
+                    HBox voiceRow = new HBox(voiceBubble);
+
+                    voiceRow.getStyleClass().addAll(
+                            "message-row",
+                            own ? "own-row" : "received-row"
+                    );
+
+                    setGraphic(voiceRow);
+                    return;
+                }
+
+                // ---------- text message bubble (unchanged) ----------
+                TextArea content =
+                        new TextArea(message.getContent());
 
                 content.setEditable(false);
                 content.setFocusTraversable(false);
                 content.setWrapText(true);
                 content.setPrefRowCount(1);
-
                 content.getStyleClass().add("message-text-area");
 
                 VBox bubble = new VBox(4, author, content);
@@ -215,12 +313,15 @@ public class MessagesController implements AutoCloseable {
                 );
 
                 Platform.runLater(() -> {
-                    if (getGraphic() == row && messageList.getWidth() > 0) {
+
+                    if (getGraphic() == row
+                            && messageList.getWidth() > 0) {
 
                         layoutMessageContent(
                                 content,
                                 message.getContent(),
-                                messageList.getWidth() * BUBBLE_WIDTH_RATIO - 28
+                                messageList.getWidth()
+                                        * BUBBLE_WIDTH_RATIO - 28
                         );
                     }
                 });
@@ -230,16 +331,22 @@ public class MessagesController implements AutoCloseable {
         });
 
         conversationList.setPlaceholder(
-                new Label("No conversations yet. Open a chat with a contact.")
+                new Label(
+                        "No conversations yet. Open a chat with a contact."
+                )
         );
 
         messageList.setPlaceholder(
-                new Label("Choose a conversation to see its messages.")
+                new Label(
+                        "Choose a conversation to see its messages."
+                )
         );
 
         conversationList.getSelectionModel()
                 .selectedItemProperty()
-                .addListener((o, old, value) -> selectConversation(value));
+                .addListener(
+                        (o, old, value) -> selectConversation(value)
+                );
 
         contactSelector.valueProperty()
                 .addListener((o, old, value) -> updateControls());
@@ -273,7 +380,337 @@ public class MessagesController implements AutoCloseable {
 
         updateConnectionStatus("Disconnected", "disconnected");
 
+        updateControls();
+
         connect();
+    }
+
+    // =========================================================
+    // VOICE PLAYERS IN THE MESSAGE LIST
+    // =========================================================
+
+    /** The same player is reused while the cell is recycled, so playback is never interrupted. */
+    private VoiceMessageView voiceViewFor(Message message) {
+
+        return voiceViews.computeIfAbsent(
+                message.getId(),
+                id -> new VoiceMessageView(
+                        message.getAttachmentId(),
+                        message.getDurationMs() == null ? 0 : message.getDurationMs(),
+                        client::downloadVoice,
+                        this::showError
+                )
+        );
+    }
+
+    private void disposeVoiceViews() {
+
+        voiceViews.values().forEach(VoiceMessageView::dispose);
+        voiceViews.clear();
+    }
+
+    // =========================================================
+    // VOICE RECORDING
+    // =========================================================
+
+    @FXML
+    private void toggleVoiceRecording() {
+
+        if (activeConversation == null) {
+            showFeedback(
+                    "Open a conversation first.",
+                    FeedbackBanner.Type.INFO
+            );
+            return;
+        }
+
+        if (sending) return;
+
+        if (!recording) {
+            startVoiceRecording();
+        } else {
+            stopVoiceRecording(true);
+        }
+    }
+
+    private void startVoiceRecording() {
+
+        if (recording) return;
+
+        // A previous recording that was never sent is replaced.
+        discardRecordedAudio();
+
+        TargetDataLine line = null;
+        File file = null;
+
+        try {
+
+            AudioFormat format = new AudioFormat(
+                    16000,
+                    16,
+                    1,
+                    true,
+                    false
+            );
+
+            DataLine.Info info = new DataLine.Info(
+                    TargetDataLine.class,
+                    format
+            );
+
+            if (!AudioSystem.isLineSupported(info)) {
+
+                showFeedback(
+                        "Audio recording is not supported on this computer.",
+                        FeedbackBanner.Type.ERROR
+                );
+
+                return;
+            }
+
+            line = (TargetDataLine) AudioSystem.getLine(info);
+            line.open(format);
+
+            file = File.createTempFile("whatsapp-voice-", ".wav");
+            file.deleteOnExit();
+
+            line.start();
+
+            recordingLine = line;
+            recordedAudioFile = file;
+            recording = true;
+
+            final TargetDataLine source = line;
+            final File target = file;
+
+            recordingThread = new Thread(() -> {
+
+                try (AudioInputStream audioStream =
+                             new AudioInputStream(source)) {
+
+                    AudioSystem.write(
+                            audioStream,
+                            AudioFileFormat.Type.WAVE,
+                            target
+                    );
+
+                } catch (Exception e) {
+
+                    onFx(() -> showError(e));
+                }
+
+            }, "voice-recording-thread");
+
+            recordingThread.setDaemon(true);
+            recordingThread.start();
+
+            voiceButton.getStyleClass().add("recording");
+            voiceButton.setText("Stop");
+            voiceButton.setAccessibleText("Stop voice recording");
+
+            startRecordingClock();
+            recordingLimit.playFromStart();
+
+            showFeedback(
+                    "Recording in progress (3 minutes maximum). Click the microphone again to stop.",
+                    FeedbackBanner.Type.INFO
+            );
+
+            updateControls();
+
+        } catch (LineUnavailableException e) {
+
+            abortFailedStart(line, file);
+
+            showFeedback(
+                    "The microphone is not available. Close any call or application using it, then try again.",
+                    FeedbackBanner.Type.ERROR
+            );
+
+        } catch (Exception e) {
+
+            abortFailedStart(line, file);
+
+            showError(e);
+        }
+    }
+
+    private void abortFailedStart(TargetDataLine line, File file) {
+
+        recording = false;
+        recordingLine = null;
+        recordedAudioFile = null;
+
+        if (line != null) {
+            line.close();
+        }
+
+        deleteQuietly(file);
+    }
+
+    /**
+     * @param keep true: keep the recording and show it ready to send;
+     *             false: throw it away (conversation change, disconnection...)
+     */
+    private void stopVoiceRecording(boolean keep) {
+
+        if (!recording) return;
+
+        recording = false;
+
+        recordingLimit.stop();
+        stopRecordingClock();
+
+        TargetDataLine line = recordingLine;
+        recordingLine = null;
+
+        if (line != null) {
+            line.stop();
+            line.close();
+        }
+
+        voiceButton.getStyleClass().remove("recording");
+        voiceButton.setText("Record");
+        voiceButton.setAccessibleText("Record voice message");
+
+        Thread finishedRecording = recordingThread;
+        recordingThread = null;
+
+        File file = recordedAudioFile;
+
+        if (!keep) {
+            recordedAudioFile = null;
+        }
+
+        Thread finishThread = new Thread(() -> {
+
+            try {
+
+                if (finishedRecording != null) {
+                    finishedRecording.join();
+                }
+
+            } catch (InterruptedException e) {
+
+                Thread.currentThread().interrupt();
+                return;
+            }
+
+            if (!keep) {
+                deleteQuietly(file);
+                return;
+            }
+
+            onFx(() -> {
+
+                // A newer recording replaced this one while the file was being finalized.
+                if (file == null || file != recordedAudioFile) {
+                    deleteQuietly(file);
+                    return;
+                }
+
+                if (file.exists() && file.length() > MIN_VOICE_BYTES) {
+
+                    displaySelectedFile(file);
+
+                    showFeedback(
+                            "Voice recording completed. Listen to it, then press Send.",
+                            FeedbackBanner.Type.SUCCESS
+                    );
+
+                } else {
+
+                    recordedAudioFile = null;
+                    deleteQuietly(file);
+
+                    showFeedback(
+                            "The voice recording is too short.",
+                            FeedbackBanner.Type.ERROR
+                    );
+                }
+
+                updateControls();
+            });
+
+        }, "voice-recording-finish-thread");
+
+        finishThread.setDaemon(true);
+        finishThread.start();
+    }
+
+    private void startRecordingClock() {
+
+        recordingStartedAt = System.nanoTime();
+
+        conversationSubtitle.setText("Recording… 0:00");
+
+        recordingClock = new Timeline(
+                new KeyFrame(Duration.seconds(1), event -> {
+
+                    long seconds =
+                            (System.nanoTime() - recordingStartedAt) / 1_000_000_000L;
+
+                    conversationSubtitle.setText(
+                            "Recording… " + clock(seconds)
+                    );
+                })
+        );
+
+        recordingClock.setCycleCount(Animation.INDEFINITE);
+        recordingClock.play();
+    }
+
+    private void stopRecordingClock() {
+
+        if (recordingClock != null) {
+            recordingClock.stop();
+            recordingClock = null;
+        }
+
+        restoreSubtitle();
+    }
+
+    private void restoreSubtitle() {
+
+        conversationSubtitle.setText(
+                activeConversation == null
+                        ? "Select a conversation to start messaging"
+                        : "Direct conversation · Ctrl+Enter to send"
+        );
+    }
+
+    private static String clock(long totalSeconds) {
+        return String.format("%d:%02d", totalSeconds / 60, totalSeconds % 60);
+    }
+
+    private boolean isVoiceReady() {
+
+        return !recording
+                && recordedAudioFile != null
+                && selectedFile == recordedAudioFile
+                && recordedAudioFile.exists();
+    }
+
+    /** Removes an unsent recording (preview included) and its temporary file. */
+    private void discardRecordedAudio() {
+
+        File file = recordedAudioFile;
+
+        if (file == null) return;
+
+        if (file == selectedFile) {
+            removeAttachment(); // clears the preview and deletes the file
+        } else {
+            recordedAudioFile = null;
+            deleteQuietly(file);
+        }
+    }
+
+    private static void deleteQuietly(File file) {
+
+        if (file != null && !file.delete() && file.exists()) {
+            file.deleteOnExit(); // Windows may still hold the file for a moment
+        }
     }
 
     // =========================================================
@@ -287,7 +724,9 @@ public class MessagesController implements AutoCloseable {
 
         double safeMax = Math.max(120, maxTextWidth);
 
-        Text measure = new Text(text.isEmpty() ? " " : text);
+        Text measure = new Text(
+                text == null || text.isEmpty() ? " " : text
+        );
 
         measure.setFont(Font.font("Segoe UI", 14));
 
@@ -331,9 +770,7 @@ public class MessagesController implements AutoCloseable {
 
     private void installScrollListener() {
 
-        if (messageList == null) {
-            return;
-        }
+        if (messageList == null) return;
 
         messageList.applyCss();
 
@@ -362,9 +799,7 @@ public class MessagesController implements AutoCloseable {
 
     private boolean isNearBottom() {
 
-        if (verticalScrollBar == null) {
-            return true;
-        }
+        if (verticalScrollBar == null) return true;
 
         double remaining = verticalScrollBar.getMax()
                 - verticalScrollBar.getValue();
@@ -383,7 +818,9 @@ public class MessagesController implements AutoCloseable {
         Platform.runLater(() -> {
 
             if (verticalScrollBar != null) {
-                verticalScrollBar.setValue(verticalScrollBar.getMax());
+                verticalScrollBar.setValue(
+                        verticalScrollBar.getMax()
+                );
             }
         });
     }
@@ -391,8 +828,9 @@ public class MessagesController implements AutoCloseable {
     private void scrollToLatest() {
 
         if (!messageList.getItems().isEmpty()) {
-
-            messageList.scrollTo(messageList.getItems().size() - 1);
+            messageList.scrollTo(
+                    messageList.getItems().size() - 1
+            );
         }
 
         resetNewMessageIndicator();
@@ -447,15 +885,28 @@ public class MessagesController implements AutoCloseable {
 
     @FXML
     private void toggleDevTools() {
+
         setDevToolsExpanded(!devToolsPanel.isVisible());
     }
 
     private void setDevToolsExpanded(boolean expanded) {
+
         devToolsPanel.setVisible(expanded);
         devToolsPanel.setManaged(expanded);
-        devToolsChevron.setIconLiteral(expanded ? "mdi2c-chevron-down" : "mdi2c-chevron-right");
-        devToolsToggle.setAccessibleText((expanded ? "Hide" : "Show") + " developer tools");
-        if (expanded) FeedbackBanner.hide(feedbackBanner);
+
+        devToolsChevron.setIconLiteral(
+                expanded
+                        ? "mdi2c-chevron-down"
+                        : "mdi2c-chevron-right"
+        );
+
+        devToolsToggle.setAccessibleText(
+                (expanded ? "Hide" : "Show") + " developer tools"
+        );
+
+        if (expanded) {
+            FeedbackBanner.hide(feedbackBanner);
+        }
     }
 
     @FXML
@@ -472,29 +923,60 @@ public class MessagesController implements AutoCloseable {
 
         dismissFeedback();
         updateControls();
-        client.connect().thenCompose(ignored -> client.listUsers()).whenComplete((users, error) -> onFx(() -> {
-            connecting = false;
-            if (error != null) {
-                updateConnectionStatus("Chat server unavailable", "disconnected");
-                showError(error);
-            } else {
-                userSelector.getItems().setAll(users);
-                userSelector.getSelectionModel().selectFirst();
-                User current = session.getCurrentUser();
-                if (current != null) {
-                    setDevToolsExpanded(false);
-                    updateConnectionStatus("Connected as @" + current.getUsername(), "connected");
-                    refresh();
-                } else {
-                    setDevToolsExpanded(true);
-                    updateConnectionStatus("Connected · select a development user", "connected");
-                    showFeedback(users.isEmpty()
-                            ? "No users in the database. Create an account first, then refresh."
-                            : "Choose an account in Developer tools to use this chat window.", FeedbackBanner.Type.INFO);
-                }
-            }
-            updateControls();
-        }));
+
+        client.connect()
+                .thenCompose(ignored -> client.listUsers())
+                .whenComplete((users, error) -> onFx(() -> {
+
+                    connecting = false;
+
+                    if (error != null) {
+
+                        updateConnectionStatus(
+                                "Chat server unavailable",
+                                "disconnected"
+                        );
+
+                        showError(error);
+
+                    } else {
+
+                        userSelector.getItems().setAll(users);
+                        userSelector.getSelectionModel().selectFirst();
+
+                        User current = session.getCurrentUser();
+
+                        if (current != null) {
+
+                            setDevToolsExpanded(false);
+
+                            updateConnectionStatus(
+                                    "Connected as @" + current.getUsername(),
+                                    "connected"
+                            );
+
+                            refresh();
+
+                        } else {
+
+                            setDevToolsExpanded(true);
+
+                            updateConnectionStatus(
+                                    "Connected · select a development user",
+                                    "connected"
+                            );
+
+                            showFeedback(
+                                    users.isEmpty()
+                                            ? "No users in the database. Create an account first, then refresh."
+                                            : "Choose an account in Developer tools to use this chat window.",
+                                    FeedbackBanner.Type.INFO
+                            );
+                        }
+                    }
+
+                    updateControls();
+                }));
     }
 
     @FXML
@@ -506,18 +988,37 @@ public class MessagesController implements AutoCloseable {
 
         selectingUser = true;
         updateControls();
-        client.selectUser(selected.getId()).whenComplete((user, error) -> onFx(() -> {
-            selectingUser = false;
-            if (error != null) showError(error);
-            else {
-                session.setCurrentUser(user);
-                setDevToolsExpanded(false);
-                updateConnectionStatus("Connected as @" + user.getUsername(), "connected");
-                showFeedback("Add an existing contact by username or phone number to start chatting.", FeedbackBanner.Type.INFO);
-                refresh();
-            }
-            updateControls();
-        }));
+
+        client.selectUser(selected.getId())
+                .whenComplete((user, error) -> onFx(() -> {
+
+                    selectingUser = false;
+
+                    if (error != null) {
+
+                        showError(error);
+
+                    } else {
+
+                        session.setCurrentUser(user);
+
+                        setDevToolsExpanded(false);
+
+                        updateConnectionStatus(
+                                "Connected as @" + user.getUsername(),
+                                "connected"
+                        );
+
+                        showFeedback(
+                                "Add an existing contact by username or phone number to start chatting.",
+                                FeedbackBanner.Type.INFO
+                        );
+
+                        refresh();
+                    }
+
+                    updateControls();
+                }));
     }
 
     // =========================================================
@@ -533,13 +1034,21 @@ public class MessagesController implements AutoCloseable {
         }
 
         if (session.getCurrentUser() == null) {
+
             setDevToolsExpanded(true);
+
             complete(client.listUsers(), users -> {
 
                 userSelector.getItems().setAll(users);
                 userSelector.getSelectionModel().selectFirst();
-                showFeedback(users.isEmpty() ? "No existing users found in the database." : "Choose an existing user in Developer tools.",
-                        FeedbackBanner.Type.INFO);
+
+                showFeedback(
+                        users.isEmpty()
+                                ? "No existing users found in the database."
+                                : "Choose an existing user in Developer tools.",
+                        FeedbackBanner.Type.INFO
+                );
+
                 updateControls();
             });
 
@@ -577,274 +1086,41 @@ public class MessagesController implements AutoCloseable {
         String validationError = validateContact(identifier);
 
         if (validationError != null) {
-
             showContactError(validationError);
             return;
         }
 
         clearContactError();
         updateControls();
-        client.addContact(identifier).whenComplete((contact, error) -> onFx(() -> {
-            if (error != null) {
-                Throwable cause = rootCause(error);
-                if (cause instanceof IllegalArgumentException) {
-                    showContactError(cause.getMessage());
-                } else {
-                    showError(cause);
-                }
-            } else {
-                contactInput.clear();
-                showFeedback("Added " + contact.getFullName() + " to your contacts.", FeedbackBanner.Type.SUCCESS);
-                loadContacts();
-            }
-            updateControls();
-        }));
-    }
-// ======================================
-// MEDIA FILE SELECTION
-// ======================================
 
-    @FXML
-    private void selectImage() {
-        openFileChooser(
-                "Select an image",
-                "Images",
-                "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"
-        );
-    }
+        client.addContact(identifier)
+                .whenComplete((contact, error) -> onFx(() -> {
 
-    @FXML
-    private void selectVideo() {
-        openFileChooser(
-                "Select a video",
-                "Videos",
-                "*.mp4", "*.avi", "*.mov", "*.mkv"
-        );
-    }
+                    if (error != null) {
 
-    @FXML
-    private void selectDocument() {
-        openFileChooser(
-                "Select a document",
-                "Documents",
-                "*.pdf", "*.doc", "*.docx",
-                "*.txt", "*.xlsx", "*.pptx"
-        );
-    }
+                        Throwable cause = rootCause(error);
 
-// ======================================
-// COMMON FILE CHOOSER
-// ======================================
+                        if (cause instanceof IllegalArgumentException) {
+                            showContactError(cause.getMessage());
+                        } else {
+                            showError(cause);
+                        }
 
-    private void openFileChooser(
-            String title,
-            String filterName,
-            String... extensions) {
+                    } else {
 
-        FileChooser fileChooser = new FileChooser();
+                        contactInput.clear();
 
-        fileChooser.setTitle(title);
+                        showFeedback(
+                                "Added " + contact.getFullName()
+                                        + " to your contacts.",
+                                FeedbackBanner.Type.SUCCESS
+                        );
 
-        fileChooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter(
-                        filterName,
-                        extensions
-                )
-        );
+                        loadContacts();
+                    }
 
-        Window window = null;
-
-        if (messageInput != null && messageInput.getScene() != null) {
-            window = messageInput.getScene().getWindow();
-        }
-
-        File file = fileChooser.showOpenDialog(window);
-
-        if (file != null) {
-            displaySelectedFile(file);
-        }
-    }
-
-// ======================================
-// DISPLAY SELECTED FILE
-// ======================================
-
-    private void displaySelectedFile(File file) {
-
-        selectedFile = file;
-
-        clearPreviewPlayer();
-
-        attachmentPreview.getChildren().clear();
-
-        String name = file.getName().toLowerCase();
-
-        if (name.matches(".*\\.(png|jpg|jpeg|gif|webp)$")) {
-            showImagePreview(file);
-
-        } else if (name.matches(".*\\.(mp4|avi|mov|mkv)$")) {
-            showVideoPreview(file);
-
-        } else {
-            showDocumentPreview(file);
-        }
-
-        Label badge = new Label("Preview only");
-        badge.getStyleClass().add("preview-badge");
-
-        Label hint = new Label("Media sending isn't available yet — only text messages are sent.");
-        hint.getStyleClass().add("preview-hint");
-        hint.setWrapText(true);
-        hint.setMaxWidth(230);
-
-        VBox meta = new VBox(6, badge, hint);
-        meta.getStyleClass().add("attachment-preview-meta");
-        HBox.setHgrow(meta, Priority.ALWAYS);
-
-        attachmentPreview.getChildren().addAll(meta, createRemoveAttachmentButton());
-        attachmentPreview.setVisible(true);
-        attachmentPreview.setManaged(true);
-    }
-
-    private Button createRemoveAttachmentButton() {
-        Button removeButton = new Button();
-        removeButton.setGraphic(new FontIcon("mdi2c-close"));
-        removeButton.getStyleClass().add("preview-remove-button");
-        removeButton.setAccessibleText("Remove attachment preview");
-        removeButton.setTooltip(new Tooltip("Remove attachment"));
-        removeButton.setOnAction(event -> removeAttachment());
-        return removeButton;
-    }
-
-// ======================================
-// IMAGE PREVIEW
-// ======================================
-
-    private void showImagePreview(File file) {
-
-        Image image = new Image(
-                file.toURI().toString(),
-                180,
-                110,
-                true,
-                true
-        );
-
-        ImageView imageView = new ImageView(image);
-        imageView.setFitWidth(180);
-        imageView.setFitHeight(110);
-        imageView.setPreserveRatio(true);
-
-        StackPane preview = new StackPane(imageView);
-        preview.getStyleClass().add("media-preview-frame");
-
-        attachmentPreview.getChildren().add(preview);
-    }
-
-// ======================================
-// VIDEO PREVIEW
-// ======================================
-
-    private void showVideoPreview(File file) {
-
-        try {
-            Media media = new Media(file.toURI().toString());
-
-            previewMediaPlayer = new MediaPlayer(media);
-
-            MediaView mediaView = new MediaView(previewMediaPlayer);
-            mediaView.setFitWidth(180);
-            mediaView.setFitHeight(110);
-            mediaView.setPreserveRatio(true);
-
-            Button playButton = new Button("▶");
-            playButton.getStyleClass().add("video-play-button");
-            playButton.setAccessibleText("Play or pause video preview");
-
-            playButton.setOnAction(event -> {
-
-                if (previewMediaPlayer == null) return;
-
-                if (previewMediaPlayer.getStatus()
-                        == MediaPlayer.Status.PLAYING) {
-
-                    previewMediaPlayer.pause();
-                    playButton.setText("▶");
-
-                } else {
-                    previewMediaPlayer.play();
-                    playButton.setText("Ⅱ");
-                }
-            });
-
-            StackPane preview = new StackPane(mediaView, playButton);
-            preview.getStyleClass().add("media-preview-frame");
-
-            attachmentPreview.getChildren().add(preview);
-
-        } catch (Exception e) {
-
-            showFeedback("Cannot preview this video format.", FeedbackBanner.Type.ERROR);
-            showDocumentPreview(file);
-        }
-    }
-
-// ======================================
-// DOCUMENT PREVIEW
-// ======================================
-
-    private void showDocumentPreview(File file) {
-
-        FontIcon fileIcon = new FontIcon("mdi2f-file-document-outline");
-        fileIcon.setIconSize(30);
-
-        Label nameLabel = new Label(file.getName());
-        nameLabel.setWrapText(true);
-        nameLabel.setMaxWidth(190);
-
-        double sizeInMB = file.length() / (1024.0 * 1024.0);
-
-        Label sizeLabel = new Label(
-                String.format("%.2f MB", sizeInMB)
-        );
-        sizeLabel.getStyleClass().add("muted-label");
-
-        VBox details = new VBox(4, nameLabel, sizeLabel);
-
-        HBox card = new HBox(10, fileIcon, details);
-        card.setAlignment(Pos.CENTER_LEFT);
-        card.getStyleClass().add("document-preview-card");
-
-        attachmentPreview.getChildren().add(card);
-    }
-
-// ======================================
-// CLEAR VIDEO PLAYER
-// ======================================
-
-    private void clearPreviewPlayer() {
-
-        if (previewMediaPlayer != null) {
-            previewMediaPlayer.stop();
-            previewMediaPlayer.dispose();
-            previewMediaPlayer = null;
-        }
-    }
-
-// ======================================
-// REMOVE ATTACHMENT
-// ======================================
-
-    @FXML
-    private void removeAttachment() {
-
-        selectedFile = null;
-
-        clearPreviewPlayer();
-
-        attachmentPreview.getChildren().clear();
-        attachmentPreview.setVisible(false);
-        attachmentPreview.setManaged(false);
+                    updateControls();
+                }));
     }
 
     private String validateContact(String identifier) {
@@ -894,6 +1170,412 @@ public class MessagesController implements AutoCloseable {
     }
 
     // =========================================================
+    // MEDIA FILE SELECTION
+    // =========================================================
+
+    @FXML
+    private void selectImage() {
+
+        openFileChooser(
+                "Select an image",
+                "Images",
+                "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"
+        );
+    }
+
+    @FXML
+    private void selectVideo() {
+
+        openFileChooser(
+                "Select a video",
+                "Videos",
+                "*.mp4", "*.avi", "*.mov", "*.mkv"
+        );
+    }
+
+    @FXML
+    private void selectDocument() {
+
+        openFileChooser(
+                "Select a document",
+                "Documents",
+                "*.pdf", "*.doc", "*.docx",
+                "*.txt", "*.xlsx", "*.pptx"
+        );
+    }
+
+    private void openFileChooser(
+            String title,
+            String filterName,
+            String... extensions) {
+
+        FileChooser fileChooser = new FileChooser();
+
+        fileChooser.setTitle(title);
+
+        fileChooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(
+                        filterName,
+                        extensions
+                )
+        );
+
+        Window window = null;
+
+        if (messageInput != null
+                && messageInput.getScene() != null) {
+
+            window = messageInput.getScene().getWindow();
+        }
+
+        File file = fileChooser.showOpenDialog(window);
+
+        if (file != null) {
+
+            // Choosing another attachment replaces an unsent voice recording.
+            discardRecordedAudio();
+
+            displaySelectedFile(file);
+        }
+    }
+
+    // =========================================================
+    // DISPLAY SELECTED FILE
+    // =========================================================
+
+    private void displaySelectedFile(File file) {
+
+        selectedFile = file;
+
+        clearPreviewPlayer();
+
+        attachmentPreview.getChildren().clear();
+
+        String name = file.getName().toLowerCase();
+
+        boolean voice = file == recordedAudioFile && name.endsWith(".wav");
+
+        if (name.matches(".*\\.(png|jpg|jpeg|gif|webp)$")) {
+
+            showImagePreview(file);
+
+        } else if (name.matches(".*\\.(mp4|avi|mov|mkv)$")) {
+
+            showVideoPreview(file);
+
+        } else if (name.endsWith(".wav")) {
+
+            showAudioPreview(file);
+
+        } else {
+
+            showDocumentPreview(file);
+        }
+
+        Label badge = new Label(voice ? "Voice message" : "Preview only");
+        badge.getStyleClass().add("preview-badge");
+
+        Label hint = new Label(
+                voice
+                        ? "Ready to send. Press the send button, or remove it to cancel."
+                        : "Media sending isn't available yet — only text messages are sent."
+        );
+
+        hint.getStyleClass().add("preview-hint");
+        hint.setWrapText(true);
+        hint.setMaxWidth(230);
+
+        VBox meta = new VBox(6, badge, hint);
+        meta.getStyleClass().add("attachment-preview-meta");
+
+        HBox.setHgrow(meta, Priority.ALWAYS);
+
+        attachmentPreview.getChildren().addAll(
+                meta,
+                createRemoveAttachmentButton()
+        );
+
+        attachmentPreview.setVisible(true);
+        attachmentPreview.setManaged(true);
+
+        updateControls();
+    }
+
+    private Button createRemoveAttachmentButton() {
+
+        Button removeButton = new Button();
+
+        removeButton.setGraphic(
+                new FontIcon("mdi2c-close")
+        );
+
+        removeButton.getStyleClass().add("preview-remove-button");
+
+        removeButton.setAccessibleText(
+                "Remove attachment preview"
+        );
+
+        removeButton.setTooltip(
+                new Tooltip("Remove attachment")
+        );
+
+        removeButton.setOnAction(
+                event -> removeAttachment()
+        );
+
+        return removeButton;
+    }
+
+    // =========================================================
+    // IMAGE PREVIEW
+    // =========================================================
+
+    private void showImagePreview(File file) {
+
+        Image image = new Image(
+                file.toURI().toString(),
+                180,
+                110,
+                true,
+                true
+        );
+
+        ImageView imageView = new ImageView(image);
+
+        imageView.setFitWidth(180);
+        imageView.setFitHeight(110);
+        imageView.setPreserveRatio(true);
+
+        StackPane preview = new StackPane(imageView);
+        preview.getStyleClass().add("media-preview-frame");
+
+        attachmentPreview.getChildren().add(preview);
+    }
+
+    // =========================================================
+    // VIDEO PREVIEW
+    // =========================================================
+
+    private void showVideoPreview(File file) {
+
+        try {
+
+            Media media = new Media(
+                    file.toURI().toString()
+            );
+
+            previewMediaPlayer = new MediaPlayer(media);
+
+            MediaView mediaView =
+                    new MediaView(previewMediaPlayer);
+
+            mediaView.setFitWidth(180);
+            mediaView.setFitHeight(110);
+            mediaView.setPreserveRatio(true);
+
+            Button playButton = new Button("▶");
+
+            playButton.getStyleClass().add("video-play-button");
+
+            playButton.setAccessibleText(
+                    "Play or pause video preview"
+            );
+
+            playButton.setOnAction(event -> {
+
+                if (previewMediaPlayer == null) return;
+
+                if (previewMediaPlayer.getStatus()
+                        == MediaPlayer.Status.PLAYING) {
+
+                    previewMediaPlayer.pause();
+                    playButton.setText("▶");
+
+                } else {
+
+                    previewMediaPlayer.play();
+                    playButton.setText("Ⅱ");
+                }
+            });
+
+            StackPane preview = new StackPane(
+                    mediaView,
+                    playButton
+            );
+
+            preview.getStyleClass().add("media-preview-frame");
+
+            attachmentPreview.getChildren().add(preview);
+
+        } catch (Exception e) {
+
+            showFeedback(
+                    "Cannot preview this video format.",
+                    FeedbackBanner.Type.ERROR
+            );
+
+            showDocumentPreview(file);
+        }
+    }
+
+    // =========================================================
+    // AUDIO PREVIEW
+    // =========================================================
+
+    private void showAudioPreview(File file) {
+
+        // A recording waiting to be sent: a real player, to listen before sending.
+        if (file == recordedAudioFile) {
+
+            long durationMs = Math.max(0, (file.length() - 44) / 32);
+
+            previewVoiceView = new VoiceMessageView(
+                    0,
+                    durationMs,
+                    ignored -> CompletableFuture.completedFuture(file.toPath()),
+                    this::showError
+            );
+
+            attachmentPreview.getChildren().add(previewVoiceView);
+            return;
+        }
+
+        FontIcon audioIcon =
+                new FontIcon("mdi2m-microphone");
+
+        audioIcon.setIconSize(28);
+
+        Label nameLabel = new Label(file.getName());
+        nameLabel.setWrapText(true);
+
+        Label sizeLabel = new Label(
+                String.format(
+                        "%.2f KB",
+                        file.length() / 1024.0
+                )
+        );
+
+        sizeLabel.getStyleClass().add("muted-label");
+
+        VBox details = new VBox(
+                4,
+                nameLabel,
+                sizeLabel
+        );
+
+        HBox audioCard = new HBox(
+                10,
+                audioIcon,
+                details
+        );
+
+        audioCard.setAlignment(Pos.CENTER_LEFT);
+        audioCard.getStyleClass().add("document-preview-card");
+
+        attachmentPreview.getChildren().add(audioCard);
+    }
+
+    // =========================================================
+    // DOCUMENT PREVIEW
+    // =========================================================
+
+    private void showDocumentPreview(File file) {
+
+        FontIcon fileIcon =
+                new FontIcon("mdi2f-file-document-outline");
+
+        fileIcon.setIconSize(30);
+
+        Label nameLabel = new Label(file.getName());
+
+        nameLabel.setWrapText(true);
+        nameLabel.setMaxWidth(190);
+
+        double sizeInMB =
+                file.length() / (1024.0 * 1024.0);
+
+        Label sizeLabel = new Label(
+                String.format("%.2f MB", sizeInMB)
+        );
+
+        sizeLabel.getStyleClass().add("muted-label");
+
+        VBox details = new VBox(
+                4,
+                nameLabel,
+                sizeLabel
+        );
+
+        HBox card = new HBox(
+                10,
+                fileIcon,
+                details
+        );
+
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.getStyleClass().add("document-preview-card");
+
+        attachmentPreview.getChildren().add(card);
+    }
+
+    // =========================================================
+    // CLEAR PREVIEW PLAYERS
+    // =========================================================
+
+    private void clearPreviewPlayer() {
+
+        if (previewMediaPlayer != null) {
+
+            previewMediaPlayer.stop();
+            previewMediaPlayer.dispose();
+
+            previewMediaPlayer = null;
+        }
+
+        if (previewVoiceView != null) {
+
+            previewVoiceView.dispose();
+
+            previewVoiceView = null;
+        }
+    }
+
+    // =========================================================
+    // REMOVE ATTACHMENT
+    // =========================================================
+
+    /** Hides the preview only. The selected file is NOT deleted. */
+    private void clearAttachmentPreview() {
+
+        selectedFile = null;
+
+        clearPreviewPlayer();
+
+        attachmentPreview.getChildren().clear();
+
+        attachmentPreview.setVisible(false);
+        attachmentPreview.setManaged(false);
+    }
+
+    /** Cancels the attachment; an unsent voice recording is deleted. */
+    @FXML
+    private void removeAttachment() {
+
+        File file = selectedFile;
+
+        boolean voice = file != null && file == recordedAudioFile;
+
+        clearAttachmentPreview();
+
+        if (voice) {
+            recordedAudioFile = null;
+            deleteQuietly(file);
+        }
+
+        updateControls();
+    }
+
+    // =========================================================
     // CONVERSATIONS
     // =========================================================
 
@@ -906,7 +1588,8 @@ public class MessagesController implements AutoCloseable {
 
         complete(
                 client.openDirectConversation(contact.getId()),
-                conversation -> loadConversations(conversation.getId())
+                conversation ->
+                        loadConversations(conversation.getId())
         );
     }
 
@@ -914,7 +1597,6 @@ public class MessagesController implements AutoCloseable {
 
         complete(client.listConversations(), conversations -> {
 
-            // Preserve the currently selected conversation.
             long selectedId = requestedId > 0
                     ? requestedId
                     : activeConversation == null
@@ -931,8 +1613,12 @@ public class MessagesController implements AutoCloseable {
                         .filter(item -> item.getId() == selectedId)
                         .findFirst()
                         .ifPresentOrElse(
-                                item -> conversationList.getSelectionModel().select(item),
-                                () -> conversationList.getSelectionModel().selectFirst()
+                                item -> conversationList
+                                        .getSelectionModel()
+                                        .select(item),
+                                () -> conversationList
+                                        .getSelectionModel()
+                                        .selectFirst()
                         );
 
             } finally {
@@ -941,7 +1627,8 @@ public class MessagesController implements AutoCloseable {
             }
 
             selectConversation(
-                    conversationList.getSelectionModel().getSelectedItem()
+                    conversationList.getSelectionModel()
+                            .getSelectedItem()
             );
         });
     }
@@ -949,23 +1636,51 @@ public class MessagesController implements AutoCloseable {
     private void selectConversation(Conversation conversation) {
 
         if (updatingConversations) return;
+
         if (conversation == null) {
+
+            stopVoiceRecording(false);
+            disposeVoiceViews();
+
             activeConversation = null;
+
             conversationTitle.setText("Messages");
-            conversationSubtitle.setText("Select a conversation to start messaging");
+
+            conversationSubtitle.setText(
+                    "Select a conversation to start messaging"
+            );
+
             removeAttachment();
             updateControls();
+
             return;
         }
-        if (activeConversation != null && activeConversation.getId() == conversation.getId()) return;
+
+        if (activeConversation != null
+                && activeConversation.getId() == conversation.getId()) {
+            return;
+        }
+
+        // A recording belongs to the conversation where it was made.
+        stopVoiceRecording(false);
+
+        // Stops playback and releases the audio of the previous conversation.
+        disposeVoiceViews();
+
         activeConversation = conversation;
 
         conversationTitle.setText(conversation.getTitle());
-        conversationSubtitle.setText("Direct conversation · Ctrl+Enter to send");
+
+        conversationSubtitle.setText(
+                "Direct conversation · Ctrl+Enter to send"
+        );
+
         messageList.getItems().clear();
         messageInput.clear();
+
         removeAttachment();
         resetNewMessageIndicator();
+
         updateControls();
 
         loadHistory(conversation);
@@ -981,23 +1696,32 @@ public class MessagesController implements AutoCloseable {
 
                     if (request != historyRequest
                             || activeConversation == null
-                            || activeConversation.getId() != conversation.getId()) {
+                            || activeConversation.getId()
+                            != conversation.getId()) {
 
                         return;
                     }
 
-                    // Preserve events that arrived while history was loading.
-                    TreeMap<Long, Message> merged = new TreeMap<>();
+                    TreeMap<Long, Message> merged =
+                            new TreeMap<>();
 
                     messageList.getItems().forEach(
-                            message -> merged.put(message.getId(), message)
+                            message -> merged.put(
+                                    message.getId(),
+                                    message
+                            )
                     );
 
                     messages.forEach(
-                            message -> merged.put(message.getId(), message)
+                            message -> merged.put(
+                                    message.getId(),
+                                    message
+                            )
                     );
 
-                    messageList.getItems().setAll(merged.values());
+                    messageList.getItems().setAll(
+                            merged.values()
+                    );
 
                     scrollToLatest();
 
@@ -1012,40 +1736,144 @@ public class MessagesController implements AutoCloseable {
 
     @FXML
     private void sendMessage() {
+
         if (activeConversation == null || sending) return;
-        if (messageInput.getText().isBlank()) {
-            if (selectedFile != null) {
-                showFeedback("Attachments are preview-only right now. Type a text message to send.", FeedbackBanner.Type.INFO);
-            }
+
+        // SCRUM-20: a recording that is ready is sent first.
+        if (isVoiceReady()) {
+            sendVoiceMessage();
             return;
         }
+
+        if (messageInput.getText().isBlank()) {
+
+            if (selectedFile != null) {
+
+                showFeedback(
+                        "Attachments are preview-only right now. Type a text message to send.",
+                        FeedbackBanner.Type.INFO
+                );
+            }
+
+            return;
+        }
+
         String content = messageInput.getText();
 
         if (content.length() > 10000) {
-            showFeedback("Messages can contain at most 10,000 characters.", FeedbackBanner.Type.ERROR);
+
+            showFeedback(
+                    "Messages can contain at most 10,000 characters.",
+                    FeedbackBanner.Type.ERROR
+            );
+
             return;
         }
+
         boolean hadAttachment = selectedFile != null;
+
         long conversationId = activeConversation.getId();
 
         sending = true;
         updateControls();
-        client.sendMessage(conversationId, content).whenComplete((message, error) -> onFx(() -> {
-            sending = false;
-            if (error != null) showError(error);
-            else {
-                if (activeConversation != null && activeConversation.getId() == conversationId
-                        && messageInput.getText().equals(content)) messageInput.clear();
-                receiveMessage(message);
-                if (hadAttachment) {
-                    showFeedback("Text message sent. The attachment was not sent because media upload is unavailable.",
-                            FeedbackBanner.Type.INFO);
-                } else {
-                    showFeedback("Message saved and sent.", FeedbackBanner.Type.SUCCESS);
-                }
-            }
-            updateControls();
-        }));
+
+        client.sendMessage(conversationId, content)
+                .whenComplete((message, error) -> onFx(() -> {
+
+                    sending = false;
+
+                    if (error != null) {
+
+                        showError(error);
+
+                    } else {
+
+                        if (activeConversation != null
+                                && activeConversation.getId()
+                                == conversationId
+                                && messageInput.getText().equals(content)) {
+
+                            messageInput.clear();
+                        }
+
+                        receiveMessage(message);
+
+                        if (hadAttachment) {
+
+                            showFeedback(
+                                    "Text message sent. The attachment was not sent because media upload is unavailable.",
+                                    FeedbackBanner.Type.INFO
+                            );
+
+                        } else {
+
+                            showFeedback(
+                                    "Message saved and sent.",
+                                    FeedbackBanner.Type.SUCCESS
+                            );
+                        }
+                    }
+
+                    updateControls();
+                }));
+    }
+
+    private void sendVoiceMessage() {
+
+        File file = recordedAudioFile;
+        long conversationId = activeConversation.getId();
+
+        // The upload now owns the file: detach it from the composer so that
+        // changing conversation cannot delete it while it is being read.
+        recordedAudioFile = null;
+        clearAttachmentPreview();
+
+        sending = true;
+        updateControls();
+
+        showFeedback("Sending voice message…", FeedbackBanner.Type.INFO);
+
+        client.sendVoiceMessage(conversationId, file.toPath())
+                .whenComplete((message, error) -> onFx(() -> {
+
+                    sending = false;
+
+                    if (error != null) {
+
+                        showError(error);
+
+                        // Let the user retry if nothing else happened in the meantime.
+                        if (file.exists()
+                                && activeConversation != null
+                                && activeConversation.getId() == conversationId
+                                && selectedFile == null
+                                && recordedAudioFile == null
+                                && !recording) {
+
+                            recordedAudioFile = file;
+                            displaySelectedFile(file);
+
+                        } else {
+
+                            deleteQuietly(file);
+                        }
+
+                    } else {
+
+                        deleteQuietly(file);
+
+                        receiveMessage(message);
+
+                        showFeedback(
+                                messageInput.getText().isBlank()
+                                        ? "Voice message sent."
+                                        : "Voice message sent. Your text is still in the box.",
+                                FeedbackBanner.Type.SUCCESS
+                        );
+                    }
+
+                    updateControls();
+                }));
     }
 
     // =========================================================
@@ -1057,7 +1885,8 @@ public class MessagesController implements AutoCloseable {
         if (session.getCurrentUser() == null) return;
 
         if (activeConversation != null
-                && activeConversation.getId() == message.getConversationId()) {
+                && activeConversation.getId()
+                == message.getConversationId()) {
 
             if (message.getSenderId()
                     != session.getCurrentUser().getId()) {
@@ -1066,7 +1895,10 @@ public class MessagesController implements AutoCloseable {
             }
 
             if (messageList.getItems().stream()
-                    .noneMatch(existing -> existing.getId() == message.getId())) {
+                    .noneMatch(
+                            existing -> existing.getId()
+                                    == message.getId()
+                    )) {
 
                 boolean atBottom = isNearBottom();
 
@@ -1105,6 +1937,9 @@ public class MessagesController implements AutoCloseable {
 
     private void disconnected(String reason) {
 
+        stopVoiceRecording(false);
+        disposeVoiceViews();
+
         session.setCurrentUser(null);
 
         activeConversation = null;
@@ -1121,13 +1956,25 @@ public class MessagesController implements AutoCloseable {
         messageList.getItems().clear();
 
         conversationTitle.setText("Messages");
-        conversationSubtitle.setText("Select a conversation to start messaging");
+
+        conversationSubtitle.setText(
+                "Select a conversation to start messaging"
+        );
+
         removeAttachment();
         clearContactError();
         resetNewMessageIndicator();
 
-        updateConnectionStatus("Disconnected", "disconnected");
-        showFeedback(reason + " Use Connect to try again.", FeedbackBanner.Type.ERROR);
+        updateConnectionStatus(
+                "Disconnected",
+                "disconnected"
+        );
+
+        showFeedback(
+                reason + " Use Connect to try again.",
+                FeedbackBanner.Type.ERROR
+        );
+
         updateControls();
     }
 
@@ -1135,7 +1982,9 @@ public class MessagesController implements AutoCloseable {
     // CONNECTION STATUS
     // =========================================================
 
-    private void updateConnectionStatus(String text, String stateClass) {
+    private void updateConnectionStatus(
+            String text,
+            String stateClass) {
 
         connectionLabel.setText(text);
 
@@ -1145,16 +1994,30 @@ public class MessagesController implements AutoCloseable {
         );
     }
 
-    private void showFeedback(String message, FeedbackBanner.Type type) {
+    private void showFeedback(
+            String message,
+            FeedbackBanner.Type type) {
+
         feedbackTimer.stop();
-        FeedbackBanner.show(feedbackBanner, feedbackIcon, feedbackLabel, type, message);
-        if (type != FeedbackBanner.Type.ERROR) feedbackTimer.playFromStart();
+
+        FeedbackBanner.show(
+                feedbackBanner,
+                feedbackIcon,
+                feedbackLabel,
+                type,
+                message
+        );
+
+        if (type != FeedbackBanner.Type.ERROR) {
+            feedbackTimer.playFromStart();
+        }
     }
 
     @FXML
     private void dismissFeedback() {
 
         feedbackTimer.stop();
+
         FeedbackBanner.hide(feedbackBanner);
     }
 
@@ -1169,9 +2032,13 @@ public class MessagesController implements AutoCloseable {
         boolean selected = connected
                 && session.getCurrentUser() != null;
 
-        connectButton.setDisable(connecting || connected);
+        connectButton.setDisable(
+                connecting || connected
+        );
 
-        refreshButton.setDisable(!connected || selectingUser);
+        refreshButton.setDisable(
+                !connected || selectingUser
+        );
 
         userSelector.setDisable(
                 !connected || selected || selectingUser
@@ -1186,11 +2053,36 @@ public class MessagesController implements AutoCloseable {
 
         contactSelector.setDisable(!selected);
         contactInput.setDisable(!selected);
-        addContactButton.setDisable(!selected || contactInput.getText().isBlank());
-        openChatButton.setDisable(!selected || contactSelector.getValue() == null);
-        attachMenuButton.setDisable(!selected || activeConversation == null);
-        messageInput.setDisable(!selected || activeConversation == null || sending);
-        sendButton.setDisable(!selected || activeConversation == null || sending || messageInput.getText().isBlank());
+
+        addContactButton.setDisable(
+                !selected || contactInput.getText().isBlank()
+        );
+
+        openChatButton.setDisable(
+                !selected || contactSelector.getValue() == null
+        );
+
+        attachMenuButton.setDisable(
+                !selected || activeConversation == null
+        );
+
+        messageInput.setDisable(
+                !selected || activeConversation == null || sending
+        );
+
+        // SCRUM-20: the send button is also enabled when a voice message is ready.
+        sendButton.setDisable(
+                !selected
+                        || activeConversation == null
+                        || sending
+                        || (messageInput.getText().isBlank() && !isVoiceReady())
+        );
+
+        voiceButton.setDisable(
+                !selected
+                        || activeConversation == null
+                        || sending
+        );
     }
 
     // =========================================================
@@ -1217,8 +2109,13 @@ public class MessagesController implements AutoCloseable {
     private void showError(Throwable error) {
 
         Throwable cause = rootCause(error);
-        showFeedback(cause.getMessage() == null ? "The request could not be completed." : cause.getMessage(),
-                FeedbackBanner.Type.ERROR);
+
+        showFeedback(
+                cause.getMessage() == null
+                        ? "The request could not be completed."
+                        : cause.getMessage(),
+                FeedbackBanner.Type.ERROR
+        );
     }
 
     private Throwable rootCause(Throwable error) {
@@ -1250,8 +2147,26 @@ public class MessagesController implements AutoCloseable {
         closed = true;
 
         feedbackTimer.stop();
+        recordingLimit.stop();
+
+        if (recordingClock != null) {
+            recordingClock.stop();
+            recordingClock = null;
+        }
+
+        if (recordingLine != null) {
+            recordingLine.stop();
+            recordingLine.close();
+            recordingLine = null;
+        }
+
+        recording = false;
+
+        deleteQuietly(recordedAudioFile);
+        recordedAudioFile = null;
 
         clearPreviewPlayer();
+        disposeVoiceViews();
 
         client.removeMessageListener(messageListener);
         client.removeDisconnectListener(disconnectListener);

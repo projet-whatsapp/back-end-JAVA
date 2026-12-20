@@ -1,4 +1,3 @@
-
 package com.whatsapp.server;
 
 import com.google.gson.JsonElement;
@@ -13,6 +12,7 @@ import com.whatsapp.protocol.Protocol.Envelope;
 import com.whatsapp.repository.ChatRepository;
 import com.whatsapp.repository.ConversationRepository;
 import com.whatsapp.repository.MessageRepository;
+import com.whatsapp.repository.VoiceRepository;
 import com.whatsapp.util.PhoneValidator;
 
 import java.io.BufferedReader;
@@ -20,10 +20,14 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,6 +38,9 @@ import java.util.concurrent.TimeUnit;
 
 public class ClientHandler implements Runnable, AutoCloseable {
 
+    /** SCRUM-20: empêche une connexion de remplir le disque avec des uploads partiels parallèles. */
+    private static final int MAX_PARALLEL_UPLOADS = 2;
+
     private final Socket socket;
     private final ClientManager clientManager;
     private final ChatRepository repository;
@@ -43,6 +50,16 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
     private final MessageRepository messageRepository = new MessageRepository();
     private final ConversationRepository conversationRepository = new ConversationRepository();
+
+    // --- SCRUM-20: messages vocaux ---
+    private final VoiceRepository voiceRepository = new VoiceRepository();
+    private final VoiceStorageService voiceStorage = new VoiceStorageService();
+
+    /**
+     * Uploads en cours pour CETTE connexion. Seul le thread du handler y touche
+     * (les frames sont traitées une par une), donc aucun verrou n'est nécessaire.
+     */
+    private final Map<String, VoiceUploadSession> uploads = new HashMap<>();
 
     private final UUID clientId = UUID.randomUUID();
     private final Object writeLock = new Object();
@@ -160,6 +177,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
         } catch (IOException ignored) {
             // EOF, shutdown, and oversized frames all end this session.
         } finally {
+
+            // SCRUM-20: supprime les uploads vocaux partiels d'une connexion coupée.
+            abortAllUploads();
 
             Long disconnectedUserId = userId;
 
@@ -368,6 +388,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
             );
         }
 
+        // SCRUM-20: les uploads partiels appartiennent à l'utilisateur qui part.
+        abortAllUploads();
+
         List<CallRoom> affectedCalls =
                 callManager.getCallsForUser(loggedUserId);
 
@@ -517,8 +540,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
                                 requiredLong(payload, "contactUserId")
                         );
 
+                // SCRUM-20: même commande, l'historique contient maintenant les infos vocales.
                 case "LIST_MESSAGES" ->
-                        repository.listMessages(
+                        listMessagesWithVoice(
                                 requireUser(),
                                 requiredLong(payload, "conversationId")
                         );
@@ -540,10 +564,18 @@ public class ClientHandler implements Runnable, AutoCloseable {
                         );
 
                 case "DELETE_MESSAGE" -> {
-                    messageRepository.deleteMessage(
-                            requireUser(),
-                            requiredLong(payload, "messageId")
-                    );
+                    long deleterId = requireUser();
+                    long messageId = requiredLong(payload, "messageId");
+
+                    // SCRUM-20: mémorise le fichier audio (uniquement ses propres messages)...
+                    String voicePath = voiceRepository.findOwnVoicePath(deleterId, messageId);
+
+                    messageRepository.deleteMessage(deleterId, messageId);
+
+                    // ... et le supprime du disque une fois la ligne réellement effacée.
+                    if (voicePath != null) {
+                        voiceStorage.deleteQuietly(voicePath);
+                    }
 
                     yield Map.of("deleted", true);
                 }
@@ -553,6 +585,25 @@ public class ClientHandler implements Runnable, AutoCloseable {
                                 requireUser(),
                                 requiredLong(payload, "conversationId")
                         );
+
+                // ---------------- SCRUM-20: messages vocaux ----------------
+
+                case "VOICE_UPLOAD_START" ->
+                        voiceUploadStart(requireUser(), payload);
+
+                case "VOICE_UPLOAD_CHUNK" ->
+                        voiceUploadChunk(requireUser(), payload);
+
+                case "VOICE_UPLOAD_COMPLETE" ->
+                        voiceUploadComplete(requireUser(), payload);
+
+                case "VOICE_UPLOAD_ABORT" ->
+                        voiceUploadAbort(requireUser(), payload);
+
+                case "VOICE_DOWNLOAD_CHUNK" ->
+                        voiceDownloadChunk(requireUser(), payload);
+
+                // ---------------- appels (inchangé) ----------------
 
                 case "START_CALL" ->
                         startCall(
@@ -582,8 +633,11 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "RTC_SIGNAL" ->
                         relayRtcSignal(requireUser(), payload);
 
-                default ->
-                        throw new IllegalArgumentException("Unknown command.");
+                // Diagnostic: affiche la commande réellement reçue.
+                default -> {
+                    System.err.println("Unknown command received: [" + request.type() + "]");
+                    throw new IllegalArgumentException("Unknown command: " + request.type());
+                }
             };
 
             sendMessage(
@@ -622,6 +676,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
             System.err.println("====================================");
 
         } catch (RuntimeException exception) {
+
+            // Diagnostic: sans cette trace, les erreurs inattendues sont invisibles.
+            exception.printStackTrace();
 
             sendMessage(
                     Protocol.JSON.toJson(
@@ -677,6 +734,268 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         return message;
     }
+
+    // =========================================================
+    // SCRUM-20 : MESSAGES VOCAUX
+    // =========================================================
+
+    /** Requête d'historique existante (membre vérifié dedans), plus les infos vocales. */
+    private List<Message> listMessagesWithVoice(
+            long requesterId,
+            long conversationId
+    ) throws SQLException {
+
+        List<Message> messages = repository.listMessages(requesterId, conversationId);
+        voiceRepository.enrichVoiceInfo(messages);
+
+        return messages;
+    }
+
+    private Map<String, Object> voiceUploadStart(
+            long uploaderId,
+            JsonObject payload
+    ) throws SQLException {
+
+        long conversationId = requiredLong(payload, "conversationId");
+        long totalSize = requiredLong(payload, "totalSize");
+
+        if (totalSize <= 44 || totalSize > VoiceStorageService.MAX_FILE_BYTES) {
+            throw new IllegalArgumentException(
+                    "The voice message is empty or too large."
+            );
+        }
+
+        if (uploads.size() >= MAX_PARALLEL_UPLOADS) {
+            throw new IllegalStateException(
+                    "Too many voice uploads are in progress."
+            );
+        }
+
+        if (!repository.memberIds(conversationId).contains(uploaderId)) {
+            throw new IllegalArgumentException(
+                    "You are not a member of this conversation."
+            );
+        }
+
+        Path temp = null;
+
+        try {
+            temp = voiceStorage.newTempFile();
+
+            VoiceUploadSession session =
+                    new VoiceUploadSession(uploaderId, conversationId, totalSize, temp);
+
+            uploads.put(session.uploadId(), session);
+
+            return Map.of(
+                    "uploadId", session.uploadId(),
+                    "chunkSize", VoiceStorageService.UPLOAD_CHUNK_BYTES,
+                    "maxBytes", VoiceStorageService.MAX_FILE_BYTES
+            );
+
+        } catch (IOException exception) {
+            if (temp != null) voiceStorage.deleteQuietly(temp);
+            throw storageFailure(exception);
+        }
+    }
+
+    private Map<String, Object> voiceUploadChunk(
+            long uploaderId,
+            JsonObject payload
+    ) {
+
+        VoiceUploadSession session =
+                ownedUpload(uploaderId, requiredString(payload, "uploadId"));
+
+        long index = requiredNonNegativeLong(payload, "index");
+
+        byte[] data;
+
+        try {
+            data = Base64.getDecoder().decode(requiredString(payload, "data"));
+
+        } catch (IllegalArgumentException exception) {
+            discardUpload(session);
+            throw new IllegalArgumentException("Invalid chunk encoding.");
+        }
+
+        try {
+            session.append(index, data);
+
+        } catch (IOException exception) {
+            discardUpload(session);
+            throw storageFailure(exception);
+
+        } catch (IllegalArgumentException exception) {
+            // Violation du protocole : on abandonne tout l'upload.
+            discardUpload(session);
+            throw exception;
+        }
+
+        return Map.of(
+                "uploadId", session.uploadId(),
+                "received", session.received()
+        );
+    }
+
+    private Message voiceUploadComplete(
+            long uploaderId,
+            JsonObject payload
+    ) throws SQLException {
+
+        VoiceUploadSession session =
+                ownedUpload(uploaderId, requiredString(payload, "uploadId"));
+
+        uploads.remove(session.uploadId());
+        session.close();
+
+        VoiceStorageService.StoredVoice stored = null;
+        Message message;
+
+        try {
+            if (!session.isComplete()) {
+                throw new IllegalArgumentException(
+                        "The voice upload is incomplete."
+                );
+            }
+
+            // Valide l'en-tête WAV (16 kHz / 16 bits / mono) et la durée.
+            stored = voiceStorage.store(session.tempFile());
+
+            message = voiceRepository.saveVoiceMessage(
+                    uploaderId,
+                    session.conversationId(),
+                    stored.fileName(),
+                    stored.relativePath(),
+                    VoiceStorageService.MIME_TYPE,
+                    stored.size()
+            );
+
+        } catch (IOException exception) {
+            throw storageFailure(exception);
+
+        } catch (SQLException | RuntimeException exception) {
+            // Ne laisse pas de fichier audio orphelin si l'insertion en base a échoué.
+            if (stored != null) {
+                voiceStorage.deleteQuietly(stored.relativePath());
+            }
+            throw exception;
+
+        } finally {
+            // Sans effet si le fichier a été déplacé vers son emplacement final.
+            voiceStorage.deleteQuietly(session.tempFile());
+        }
+
+        // Le message est enregistré : un problème de notification ne doit pas le transformer en échec.
+        try {
+            clientManager.publishMessage(
+                    message,
+                    repository.memberIds(message.getConversationId())
+            );
+
+        } catch (SQLException exception) {
+            System.err.println(
+                    "[Voice] Message " + message.getId()
+                            + " saved but could not be broadcast: "
+                            + exception.getMessage()
+            );
+        }
+
+        return message;
+    }
+
+    private Map<String, Object> voiceUploadAbort(
+            long uploaderId,
+            JsonObject payload
+    ) {
+
+        VoiceUploadSession session = uploads.get(requiredString(payload, "uploadId"));
+
+        if (session != null && session.userId() == uploaderId) {
+            discardUpload(session);
+        }
+
+        return Map.of("aborted", true);
+    }
+
+    private Map<String, Object> voiceDownloadChunk(
+            long requesterId,
+            JsonObject payload
+    ) throws SQLException {
+
+        long attachmentId = requiredLong(payload, "attachmentId");
+        long offset = requiredNonNegativeLong(payload, "offset");
+
+        int length = (int) Math.min(
+                requiredLong(payload, "length"),
+                VoiceStorageService.DOWNLOAD_CHUNK_BYTES
+        );
+
+        // Autorisation : l'utilisateur doit appartenir à la conversation de ce message.
+        VoiceRepository.VoiceFile file =
+                voiceRepository.findForDownload(requesterId, attachmentId);
+
+        Path path = voiceStorage.resolve(file.filePath());
+
+        try (RandomAccessFile raf = new RandomAccessFile(path.toFile(), "r")) {
+
+            long total = raf.length();
+
+            if (offset > total) {
+                throw new IllegalArgumentException("Invalid offset.");
+            }
+
+            int toRead = (int) Math.min(length, total - offset);
+
+            byte[] buffer = new byte[toRead];
+            raf.seek(offset);
+            raf.readFully(buffer);
+
+            return Map.of(
+                    "data", Base64.getEncoder().encodeToString(buffer),
+                    "offset", offset,
+                    "length", toRead,
+                    "totalSize", total,
+                    "eof", offset + toRead >= total
+            );
+
+        } catch (IOException exception) {
+            throw storageFailure(exception);
+        }
+    }
+
+    private VoiceUploadSession ownedUpload(long uploaderId, String uploadId) {
+
+        VoiceUploadSession session = uploads.get(uploadId);
+
+        if (session == null || session.userId() != uploaderId) {
+            throw new IllegalArgumentException("Unknown voice upload.");
+        }
+
+        return session;
+    }
+
+    private void discardUpload(VoiceUploadSession session) {
+        uploads.remove(session.uploadId());
+        session.discard();
+    }
+
+    private void abortAllUploads() {
+        for (VoiceUploadSession session : new ArrayList<>(uploads.values())) {
+            discardUpload(session);
+        }
+    }
+
+    private static IllegalStateException storageFailure(IOException exception) {
+        System.err.println("[Voice] Storage error: " + exception);
+        return new IllegalStateException(
+                "The server could not store or read the voice message."
+        );
+    }
+
+    // =========================================================
+    // APPELS (inchangé)
+    // =========================================================
 
     private Map<String, Object> startCall(
             long callerId,
@@ -894,6 +1213,28 @@ public class ClientHandler implements Runnable, AutoCloseable {
             long value = payload.get(name).getAsLong();
 
             if (value <= 0) {
+                throw new IllegalArgumentException();
+            }
+
+            return value;
+
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException(
+                    "A valid " + name + " is required."
+            );
+        }
+    }
+
+    /** SCRUM-20: comme requiredLong, mais 0 est autorisé (index de chunk, offset). */
+    private static long requiredNonNegativeLong(
+            JsonObject payload,
+            String name
+    ) {
+
+        try {
+            long value = payload.get(name).getAsLong();
+
+            if (value < 0) {
                 throw new IllegalArgumentException();
             }
 

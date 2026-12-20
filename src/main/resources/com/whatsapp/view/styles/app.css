@@ -1547,3 +1547,83 @@
     -fx-max-width: 360px;
     -fx-line-spacing: 2px;
 }
+/* =================================
+   13. VOICE MESSAGES (SCRUM-20)
+   ================================= */
+
+/* The button is 40px wide: show only the microphone icon. */
+.voice-button {
+    -fx-content-display: graphic-only;
+}
+
+.voice-button:hover {
+    -fx-background-color: -color-hover;
+    -fx-border-color: -color-border-strong;
+}
+
+.voice-button:hover .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+}
+
+/* Recording in progress: red button. */
+.voice-button.recording {
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+}
+
+.voice-button.recording .ikonli-font-icon {
+    -fx-icon-color: -color-danger;
+}
+
+.voice-player {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 10px;
+    -fx-padding: 2 0 2 0;
+}
+
+.voice-play-button {
+    -fx-background-color: -button-primary-bg;
+    -fx-border-color: transparent;
+    -fx-background-radius: 999px;
+    -fx-min-width: 36px;
+    -fx-pref-width: 36px;
+    -fx-max-width: 36px;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+    -fx-padding: 0;
+    -fx-alignment: CENTER;
+    -fx-font-size: 16px;
+    -fx-text-fill: white;
+}
+
+.voice-play-button:hover {
+    -fx-background-color: -button-primary-bg-hover;
+}
+
+.voice-play-button:pressed {
+    -fx-background-color: -button-primary-bg-pressed;
+}
+
+.voice-slider .track {
+    -fx-background-color: -color-border;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999px;
+    -fx-padding: 2px;
+}
+
+.voice-slider .thumb {
+    -fx-background-color: -color-accent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999px;
+    -fx-padding: 6px;
+}
+
+.voice-time {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.own-message .voice-time {
+    -fx-text-fill: -bubble-own-meta;
+}
