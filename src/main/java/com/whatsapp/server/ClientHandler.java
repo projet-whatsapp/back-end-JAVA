@@ -11,6 +11,10 @@ import com.whatsapp.protocol.Protocol;
 import com.whatsapp.protocol.Protocol.Envelope;
 import com.whatsapp.repository.ChatRepository;
 import com.whatsapp.model.MessageStatus;
+import com.whatsapp.repository.ConversationRepository;
+import com.whatsapp.repository.MessageRepository;
+import com.whatsapp.repository.VoiceRepository;
+import com.whatsapp.util.PhoneValidator;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -31,9 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.nio.file.Path;
-import com.whatsapp.model.FileType;
-import java.nio.file.Files;
+
 public class ClientHandler implements Runnable, AutoCloseable {
 
     /** SCRUM-20: empêche une connexion de remplir le disque avec des uploads partiels parallèles. */
@@ -66,7 +68,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private BufferedWriter output;
     private volatile Long userId;
     private User authenticatedUser;
-    private final Path mediaStorageDirectory;
     private volatile long viewingConversationId;
     public long getViewingConversationId() { return viewingConversationId; }
 
@@ -90,17 +91,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
         this(socket, clientManager, repository, userDAO, new CallManager(), null);
     }
 
-    public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository, UserDAO userDAO) {
-        this(socket, clientManager, repository, userDAO, Path.of("uploads"));
-    }
-
-    public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository,
-                         UserDAO userDAO, Path mediaStorageDirectory) {
-        this.socket = socket;
-        this.clientManager = clientManager;
-        this.repository = repository;
-        this.userDAO = userDAO;
-        this.mediaStorageDirectory = mediaStorageDirectory.toAbsolutePath().normalize();
     public ClientHandler(
             Socket socket,
             ClientManager clientManager,
@@ -531,52 +521,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
                 case "LIST_USERS" -> repository.listUsers();
                 // Temporary local integration only; the authentication module will replace this selection.
-                case "SELECT_USER" -> selectUser(requiredLong(payload, "userId"));
-                case "LIST_CONTACTS" -> repository.listContacts(requireUser());
-                case "ADD_CONTACT" -> repository.addContact(requireUser(), requiredString(payload, "identity"));
-                case "LIST_CONVERSATIONS" -> repository.listConversations(requireUser());
-                case "OPEN_CONVERSATION" -> repository.openDirectConversation(requireUser(), requiredLong(payload, "contactUserId"));
-                case "LIST_MESSAGES" -> repository.listMessages(requireUser(), requiredLong(payload, "conversationId"));
-                case "SEND_MESSAGE" -> sendChatMessage(requireUser(), requiredLong(payload, "conversationId"), requiredString(payload, "content"));
-                case "SEND_ATTACHMENT" -> sendAttachment(requireUser(), payload);
-                case "MARK_READ" -> Map.of("updated", messageRepository.markAsRead(requireUser(), requiredLong(payload, "conversationId")));
-                case "SET_VIEWING" -> {
-                    long conversationId = payload.has("conversationId") ? payload.get("conversationId").getAsLong() : 0;
-                    long me = requireUser();
-                    if (conversationId > 0) {
-                        int updated = messageRepository.markAsRead(me, conversationId);
-                        viewingConversationId = conversationId;
-                        if (updated > 0) {
-                            clientManager.publishEvent("MESSAGES_READ",
-                                    Map.of("conversationId", conversationId, "readerId", me),
-                                    repository.memberIds(conversationId));
-                        }
-                    } else {
-                        viewingConversationId = 0;
-                    }
-                    yield Map.of("viewing", conversationId);
-                }
-                case "MARK_READ" -> {
-                    long conversationId = requiredLong(payload, "conversationId");
-                    int updated = messageRepository.markAsRead(requireUser(), conversationId);
-                    if (updated > 0) {
-                        clientManager.publishEvent("MESSAGES_READ",
-                                Map.of("conversationId", conversationId, "readerId", requireUser()),
-                                repository.memberIds(conversationId));
-                    }
-                    yield Map.of("updated", updated);
-                }
-                case "DELETE_MESSAGE" -> {
-                    long conversationId = requiredLong(payload, "conversationId");
-                    long messageId = requiredLong(payload, "messageId");
-                    Set<Long> members = repository.memberIds(conversationId);
-                    if (!members.contains(requireUser())) {
-                        throw new IllegalArgumentException("You are not a member of this conversation.");
-                    }
-                    messageRepository.deleteMessage(requireUser(), messageId);
-                    clientManager.publishEvent("MESSAGE_DELETED",
-                            Map.of("conversationId", conversationId, "messageId", messageId), members);
-
                 case "SELECT_USER" ->
                         selectUser(requiredLong(payload, "userId"));
 
@@ -598,7 +542,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
                                 requiredLong(payload, "contactUserId")
                         );
 
-                // SCRUM-20: même commande, l'historique contient maintenant les infos vocales.
+                // SCRUM-20: the history also contains voice-message metadata.
                 case "LIST_MESSAGES" ->
                         listMessagesWithVoice(
                                 requireUser(),
@@ -612,27 +556,97 @@ public class ClientHandler implements Runnable, AutoCloseable {
                                 requiredString(payload, "content")
                         );
 
-                case "MARK_READ" ->
-                        Map.of(
-                                "updated",
-                                messageRepository.markAsRead(
-                                        requireUser(),
-                                        requiredLong(payload, "conversationId")
-                                )
+                case "SET_VIEWING" -> {
+                    long conversationId = payload.has("conversationId")
+                            ? payload.get("conversationId").getAsLong()
+                            : 0;
+                    long me = requireUser();
+
+                    if (conversationId > 0) {
+                        int updated = messageRepository.markAsRead(me, conversationId);
+                        viewingConversationId = conversationId;
+
+                        if (updated > 0) {
+                            clientManager.publishEvent(
+                                    "MESSAGES_READ",
+                                    Map.of(
+                                            "conversationId", conversationId,
+                                            "readerId", me
+                                    ),
+                                    repository.memberIds(conversationId)
+                            );
+                        }
+                    } else {
+                        viewingConversationId = 0;
+                    }
+
+                    yield Map.of("viewing", conversationId);
+                }
+
+                case "MARK_READ" -> {
+                    long conversationId =
+                            requiredLong(payload, "conversationId");
+                    long me = requireUser();
+
+                    int updated =
+                            messageRepository.markAsRead(me, conversationId);
+
+                    if (updated > 0) {
+                        clientManager.publishEvent(
+                                "MESSAGES_READ",
+                                Map.of(
+                                        "conversationId", conversationId,
+                                        "readerId", me
+                                ),
+                                repository.memberIds(conversationId)
                         );
+                    }
+
+                    yield Map.of("updated", updated);
+                }
 
                 case "DELETE_MESSAGE" -> {
                     long deleterId = requireUser();
                     long messageId = requiredLong(payload, "messageId");
 
-                    // SCRUM-20: mémorise le fichier audio (uniquement ses propres messages)...
-                    String voicePath = voiceRepository.findOwnVoicePath(deleterId, messageId);
+                    // Voice attachments are deleted with their owning message.
+                    String voicePath =
+                            voiceRepository.findOwnVoicePath(deleterId, messageId);
 
-                    messageRepository.deleteMessage(deleterId, messageId);
+                    long conversationId = payload.has("conversationId")
+                            ? requiredLong(payload, "conversationId")
+                            : 0;
 
-                    // ... et le supprime du disque une fois la ligne réellement effacée.
-                    if (voicePath != null) {
-                        voiceStorage.deleteQuietly(voicePath);
+                    if (conversationId > 0) {
+                        Set<Long> members = repository.memberIds(conversationId);
+
+                        if (!members.contains(deleterId)) {
+                            throw new IllegalArgumentException(
+                                    "You are not a member of this conversation."
+                            );
+                        }
+
+                        messageRepository.deleteMessage(deleterId, messageId);
+
+                        if (voicePath != null) {
+                            voiceStorage.deleteQuietly(voicePath);
+                        }
+
+                        clientManager.publishEvent(
+                                "MESSAGE_DELETED",
+                                Map.of(
+                                        "conversationId", conversationId,
+                                        "messageId", messageId
+                                ),
+                                members
+                        );
+                    } else {
+                        // Keep compatibility with clients that send only messageId.
+                        messageRepository.deleteMessage(deleterId, messageId);
+
+                        if (voicePath != null) {
+                            voiceStorage.deleteQuietly(voicePath);
+                        }
                     }
 
                     yield Map.of("deleted", true);
@@ -771,7 +785,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         user.setOnline(true);
         deliverPending();
-
         return user;
     }
     private void deliverPending() {
@@ -797,71 +810,506 @@ public class ClientHandler implements Runnable, AutoCloseable {
     ) throws SQLException {
 
         Set<Long> members = repository.memberIds(conversationId);
-        Message message = repository.sendMessage(senderId, conversationId, content);
+        Message message =
+                repository.sendMessage(senderId, conversationId, content);
+
         for (long memberId : members) {
-            if (memberId == senderId) continue;
+            if (memberId == senderId) {
+                continue;
+            }
+
             if (clientManager.isViewing(memberId, conversationId)) {
                 messageRepository.markAsRead(memberId, conversationId);
                 message.setStatus(MessageStatus.READ);
-                clientManager.publishEvent("MESSAGES_READ",
-                        Map.of("conversationId", conversationId, "readerId", memberId), members);
+
+                clientManager.publishEvent(
+                        "MESSAGES_READ",
+                        Map.of(
+                                "conversationId", conversationId,
+                                "readerId", memberId
+                        ),
+                        members
+                );
             } else if (clientManager.isOnline(memberId)) {
                 messageRepository.markDelivered(memberId, conversationId);
-                if (message.getStatus() != MessageStatus.READ) message.setStatus(MessageStatus.DELIVERED);
-                clientManager.publishEvent("MESSAGES_DELIVERED",
-                        Map.of("conversationId", conversationId, "readerId", memberId), members);
+
+                if (message.getStatus() != MessageStatus.READ) {
+                    message.setStatus(MessageStatus.DELIVERED);
+                }
+
+                clientManager.publishEvent(
+                        "MESSAGES_DELIVERED",
+                        Map.of(
+                                "conversationId", conversationId,
+                                "readerId", memberId
+                        ),
+                        members
+                );
             }
         }
         clientManager.publishMessage(message, members);
 
         return message;
     }
-    private Message sendAttachment(long senderId, JsonObject payload) throws SQLException {
+
+    // =========================================================
+    // SCRUM-20 : MESSAGES VOCAUX
+    // =========================================================
+
+    /** Requête d'historique existante (membre vérifié dedans), plus les infos vocales. */
+    private List<Message> listMessagesWithVoice(
+            long requesterId,
+            long conversationId
+    ) throws SQLException {
+
+        List<Message> messages = repository.listMessages(requesterId, conversationId);
+        voiceRepository.enrichVoiceInfo(messages);
+
+        return messages;
+    }
+
+    private Map<String, Object> voiceUploadStart(
+            long uploaderId,
+            JsonObject payload
+    ) throws SQLException {
+
         long conversationId = requiredLong(payload, "conversationId");
-        String fileName = requiredString(payload, "fileName");
-        String storedName = requiredString(payload, "storedName");
-        String type = requiredString(payload, "fileType");
-        String mimeType = requiredString(payload, "mimeType");
-        long fileSize = requiredLong(payload, "fileSize");
+        long totalSize = requiredLong(payload, "totalSize");
 
-        FileType fileType;
+        if (totalSize <= 44 || totalSize > VoiceStorageService.MAX_FILE_BYTES) {
+            throw new IllegalArgumentException(
+                    "The voice message is empty or too large."
+            );
+        }
+
+        if (uploads.size() >= MAX_PARALLEL_UPLOADS) {
+            throw new IllegalStateException(
+                    "Too many voice uploads are in progress."
+            );
+        }
+
+        if (!repository.memberIds(conversationId).contains(uploaderId)) {
+            throw new IllegalArgumentException(
+                    "You are not a member of this conversation."
+            );
+        }
+
+        Path temp = null;
+
         try {
-            fileType = FileType.valueOf(type);
+            temp = voiceStorage.newTempFile();
+
+            VoiceUploadSession session =
+                    new VoiceUploadSession(uploaderId, conversationId, totalSize, temp);
+
+            uploads.put(session.uploadId(), session);
+
+            return Map.of(
+                    "uploadId", session.uploadId(),
+                    "chunkSize", VoiceStorageService.UPLOAD_CHUNK_BYTES,
+                    "maxBytes", VoiceStorageService.MAX_FILE_BYTES
+            );
+
+        } catch (IOException exception) {
+            if (temp != null) voiceStorage.deleteQuietly(temp);
+            throw storageFailure(exception);
+        }
+    }
+
+    private Map<String, Object> voiceUploadChunk(
+            long uploaderId,
+            JsonObject payload
+    ) {
+
+        VoiceUploadSession session =
+                ownedUpload(uploaderId, requiredString(payload, "uploadId"));
+
+        long index = requiredNonNegativeLong(payload, "index");
+
+        byte[] data;
+
+        try {
+            data = Base64.getDecoder().decode(requiredString(payload, "data"));
+
         } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Invalid file type.");
+            discardUpload(session);
+            throw new IllegalArgumentException("Invalid chunk encoding.");
         }
 
-        if (fileType == FileType.AUDIO) {
-            throw new IllegalArgumentException("Audio is not supported by this upload.");
+        try {
+            session.append(index, data);
+
+        } catch (IOException exception) {
+            discardUpload(session);
+            throw storageFailure(exception);
+
+        } catch (IllegalArgumentException exception) {
+            // Violation du protocole : on abandonne tout l'upload.
+            discardUpload(session);
+            throw exception;
         }
 
-        if (!Set.of("IMAGE", "VIDEO", "FILE").contains(type)) {
-            throw new IllegalArgumentException("Unsupported file type.");
-        }
-
-        Path filePath = mediaStorageDirectory.resolve(storedName).normalize();
-
-        if (!filePath.startsWith(mediaStorageDirectory)
-                || !Files.isRegularFile(filePath)) {
-            throw new IllegalArgumentException("Uploaded file not found.");
-        }
-
-        Set<Long> members = repository.memberIds(conversationId);
-
-        Message message = repository.saveAttachment(
-                senderId,
-                conversationId,
-                fileName,
-                fileName,
-                filePath.toString(),
-                fileType,
-                mimeType,
-                fileSize
+        return Map.of(
+                "uploadId", session.uploadId(),
+                "received", session.received()
         );
+    }
 
-        clientManager.publishMessage(message, members);
+    private Message voiceUploadComplete(
+            long uploaderId,
+            JsonObject payload
+    ) throws SQLException {
+
+        VoiceUploadSession session =
+                ownedUpload(uploaderId, requiredString(payload, "uploadId"));
+
+        uploads.remove(session.uploadId());
+        session.close();
+
+        VoiceStorageService.StoredVoice stored = null;
+        Message message;
+
+        try {
+            if (!session.isComplete()) {
+                throw new IllegalArgumentException(
+                        "The voice upload is incomplete."
+                );
+            }
+
+            // Valide l'en-tête WAV (16 kHz / 16 bits / mono) et la durée.
+            stored = voiceStorage.store(session.tempFile());
+
+            message = voiceRepository.saveVoiceMessage(
+                    uploaderId,
+                    session.conversationId(),
+                    stored.fileName(),
+                    stored.relativePath(),
+                    VoiceStorageService.MIME_TYPE,
+                    stored.size()
+            );
+
+        } catch (IOException exception) {
+            throw storageFailure(exception);
+
+        } catch (SQLException | RuntimeException exception) {
+            // Ne laisse pas de fichier audio orphelin si l'insertion en base a échoué.
+            if (stored != null) {
+                voiceStorage.deleteQuietly(stored.relativePath());
+            }
+            throw exception;
+
+        } finally {
+            // Sans effet si le fichier a été déplacé vers son emplacement final.
+            voiceStorage.deleteQuietly(session.tempFile());
+        }
+
+        // Le message est enregistré : un problème de notification ne doit pas le transformer en échec.
+        try {
+            clientManager.publishMessage(
+                    message,
+                    repository.memberIds(message.getConversationId())
+            );
+
+        } catch (SQLException exception) {
+            System.err.println(
+                    "[Voice] Message " + message.getId()
+                            + " saved but could not be broadcast: "
+                            + exception.getMessage()
+            );
+        }
+
         return message;
     }
+
+    private Map<String, Object> voiceUploadAbort(
+            long uploaderId,
+            JsonObject payload
+    ) {
+
+        VoiceUploadSession session = uploads.get(requiredString(payload, "uploadId"));
+
+        if (session != null && session.userId() == uploaderId) {
+            discardUpload(session);
+        }
+
+        return Map.of("aborted", true);
+    }
+
+    private Map<String, Object> voiceDownloadChunk(
+            long requesterId,
+            JsonObject payload
+    ) throws SQLException {
+
+        long attachmentId = requiredLong(payload, "attachmentId");
+        long offset = requiredNonNegativeLong(payload, "offset");
+
+        int length = (int) Math.min(
+                requiredLong(payload, "length"),
+                VoiceStorageService.DOWNLOAD_CHUNK_BYTES
+        );
+
+        // Autorisation : l'utilisateur doit appartenir à la conversation de ce message.
+        VoiceRepository.VoiceFile file =
+                voiceRepository.findForDownload(requesterId, attachmentId);
+
+        Path path = voiceStorage.resolve(file.filePath());
+
+        try (RandomAccessFile raf = new RandomAccessFile(path.toFile(), "r")) {
+
+            long total = raf.length();
+
+            if (offset > total) {
+                throw new IllegalArgumentException("Invalid offset.");
+            }
+
+            int toRead = (int) Math.min(length, total - offset);
+
+            byte[] buffer = new byte[toRead];
+            raf.seek(offset);
+            raf.readFully(buffer);
+
+            return Map.of(
+                    "data", Base64.getEncoder().encodeToString(buffer),
+                    "offset", offset,
+                    "length", toRead,
+                    "totalSize", total,
+                    "eof", offset + toRead >= total
+            );
+
+        } catch (IOException exception) {
+            throw storageFailure(exception);
+        }
+    }
+
+    private VoiceUploadSession ownedUpload(long uploaderId, String uploadId) {
+
+        VoiceUploadSession session = uploads.get(uploadId);
+
+        if (session == null || session.userId() != uploaderId) {
+            throw new IllegalArgumentException("Unknown voice upload.");
+        }
+
+        return session;
+    }
+
+    private void discardUpload(VoiceUploadSession session) {
+        uploads.remove(session.uploadId());
+        session.discard();
+    }
+
+    private void abortAllUploads() {
+        for (VoiceUploadSession session : new ArrayList<>(uploads.values())) {
+            discardUpload(session);
+        }
+    }
+
+    private static IllegalStateException storageFailure(IOException exception) {
+        System.err.println("[Voice] Storage error: " + exception);
+        return new IllegalStateException(
+                "The server could not store or read the voice message."
+        );
+    }
+
+    // =========================================================
+    // APPELS (inchangé)
+    // =========================================================
+
+    private Map<String, Object> startCall(
+            long callerId,
+            long receiverId,
+            CallRoom.CallType callType
+    ) {
+
+        if (!clientManager.isOnline(receiverId)) {
+            throw new IllegalStateException("The user is offline.");
+        }
+
+        if (callManager.isUserBusy(callerId)) {
+            throw new IllegalStateException("You are already in a call.");
+        }
+
+        if (callManager.isUserBusy(receiverId)) {
+            throw new IllegalStateException("The user is already in a call.");
+        }
+
+        CallRoom room = callManager.createCall(
+                callerId,
+                receiverId,
+                callType
+        );
+
+        Map<String, Object> invitation = Map.of(
+                "callId", room.getCallId(),
+                "callerId", callerId,
+                "callType", room.getCallType().name(),
+                "status", room.getStatus().name()
+        );
+
+        if (!clientManager.sendToUser(
+                receiverId,
+                Envelope.event("INCOMING_CALL", invitation)
+        )) {
+
+            callManager.endCall(room.getCallId(), callerId);
+
+            throw new IllegalStateException(
+                    "The user went offline. Try again."
+            );
+        }
+
+        return Map.of(
+                "callId", room.getCallId(),
+                "callType", room.getCallType().name(),
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> acceptCall(
+            long userId,
+            String callId
+    ) {
+
+        CallRoom room = callManager.acceptCall(callId, userId);
+
+        Map<String, Object> payload = Map.of(
+                "callId", callId,
+                "userId", userId
+        );
+
+        notifyParticipants(
+                room,
+                "CALL_ACCEPTED",
+                payload,
+                userId
+        );
+
+        return Map.of(
+                "callId", callId,
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> rejectCall(
+            long userId,
+            String callId
+    ) {
+
+        CallRoom room = callManager.rejectCall(callId, userId);
+
+        Map<String, Object> payload = Map.of(
+                "callId", callId,
+                "userId", userId,
+                "status", room.getStatus().name()
+        );
+
+        notifyParticipants(
+                room,
+                "CALL_REJECTED",
+                payload,
+                userId
+        );
+
+        return Map.of(
+                "callId", callId,
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> endCall(
+            long userId,
+            String callId
+    ) {
+
+        CallRoom room = callManager.getCall(callId);
+
+        if (room == null) {
+            throw new IllegalArgumentException("Call not found.");
+        }
+
+        boolean groupCall = room.getGroupId() != null;
+
+        callManager.endCall(callId, userId);
+
+        String eventType =
+                groupCall && userId != room.getCreatorId()
+                        ? "CALL_PARTICIPANT_LEFT"
+                        : "CALL_ENDED";
+
+        notifyParticipants(
+                room,
+                eventType,
+                Map.of(
+                        "callId", callId,
+                        "userId", userId
+                ),
+                userId
+        );
+
+        return Map.of(
+                "callId", callId,
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> relayRtcSignal(
+            long senderId,
+            JsonObject payload
+    ) {
+
+        String callId = requiredString(payload, "callId");
+
+        long targetUserId = requiredLong(payload, "targetUserId");
+
+        String signalType = requiredString(payload, "signalType")
+                .toUpperCase(Locale.ROOT);
+
+        JsonElement signalData = payload.get("signalData");
+
+        webRtcSignaling.relaySignal(
+                senderId,
+                targetUserId,
+                callId,
+                signalType,
+                signalData
+        );
+
+        return Map.of(
+                "sent", true,
+                "callId", callId
+        );
+    }
+
+    private static CallRoom.CallType parseCallType(String value) {
+
+        try {
+            return CallRoom.CallType.valueOf(
+                    value.trim().toUpperCase(Locale.ROOT)
+            );
+
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException(
+                    "callType must be AUDIO or VIDEO."
+            );
+        }
+    }
+
+    private void notifyParticipants(
+            CallRoom room,
+            String eventType,
+            Map<String, Object> payload,
+            long excludedUserId
+    ) {
+
+        Envelope event = Envelope.event(eventType, payload);
+
+        for (Long participantId : room.getParticipants()) {
+
+            if (participantId != excludedUserId) {
+                clientManager.sendToUser(participantId, event);
+            }
+        }
+    }
+
     private long requireUser() {
 
         if (userId == null) {
