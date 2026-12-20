@@ -1,6 +1,7 @@
 package com.whatsapp.controller;
 
 import com.whatsapp.model.User;
+import com.whatsapp.ui.FeedbackBanner;
 import com.whatsapp.ui.auth.AuthService;
 import com.whatsapp.ui.auth.SocketAuthService;
 import javafx.application.Platform;
@@ -8,8 +9,10 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.Objects;
@@ -17,6 +20,8 @@ import java.util.function.Consumer;
 
 public class LoginController {
 
+    @FXML private ScrollPane scrollPane;
+    @FXML private VBox scrollContent;
     @FXML private TextField identifierField;
     @FXML private PasswordField passwordField;
     @FXML private TextField visiblePasswordField;
@@ -29,6 +34,7 @@ public class LoginController {
     @FXML private Label authBannerLabel;
     @FXML private Button submitButton;
     @FXML private Button devModeButton;
+    @FXML private Button signupLinkButton;
 
     private AuthService authService = new SocketAuthService();
     private Runnable onShowSignup = () -> { };
@@ -40,6 +46,8 @@ public class LoginController {
     private void initialize() {
         visiblePasswordField.textProperty().bindBidirectional(passwordField.textProperty());
         submitButton.setDefaultButton(true);
+        scrollPane.viewportBoundsProperty().addListener((o, old, bounds) ->
+                scrollContent.setMinHeight(bounds.getHeight()));
         identifierField.textProperty().addListener((o, old, value) -> {
             clearFieldError(identifierField, identifierError);
             hideBannerIfInvalidState();
@@ -67,7 +75,9 @@ public class LoginController {
     }
 
     public void showNotice(String message, boolean success) {
-        showBanner(message, success);
+        FeedbackBanner.show(authBanner, authBannerIcon, authBannerLabel,
+                success ? FeedbackBanner.Type.SUCCESS : FeedbackBanner.Type.ERROR,
+                message, "auth-banner");
     }
 
     public void prefillIdentifier(String identifier) {
@@ -117,7 +127,8 @@ public class LoginController {
 
         submitting = true;
         updateControls();
-        showBanner("Signing in…", true);
+        FeedbackBanner.show(authBanner, authBannerIcon, authBannerLabel,
+                FeedbackBanner.Type.INFO, "Signing in…", "auth-banner");
         authService.login(identifier, password).whenComplete((user, error) -> Platform.runLater(() -> {
             submitting = false;
             updateControls();
@@ -142,6 +153,8 @@ public class LoginController {
     private void updateControls() {
         submitButton.setDisable(submitting);
         devModeButton.setDisable(submitting);
+        togglePasswordButton.setDisable(submitting);
+        signupLinkButton.setDisable(submitting);
         submitButton.setText(submitting ? "Signing in…" : "Sign in");
     }
 
@@ -166,11 +179,9 @@ public class LoginController {
     }
 
     private void showBanner(String message, boolean positive) {
-        authBanner.getStyleClass().setAll("feedback-banner", "auth-banner", positive ? "info" : "error");
-        authBannerIcon.setIconLiteral(positive ? "mdi2i-information-outline" : "mdi2a-alert-circle-outline");
-        authBannerLabel.setText(message);
-        authBanner.setVisible(true);
-        authBanner.setManaged(true);
+        FeedbackBanner.show(authBanner, authBannerIcon, authBannerLabel,
+                positive ? FeedbackBanner.Type.INFO : FeedbackBanner.Type.ERROR,
+                message, "auth-banner");
     }
 
     private String rootMessage(Throwable error) {

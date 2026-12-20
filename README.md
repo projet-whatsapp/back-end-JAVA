@@ -20,8 +20,10 @@ over a socket; only the server opens JDBC connections.
    mvn javafx:run
    ```
 
-5. Choose an existing database user and click **Use this user**. Add a contact by
-   their username or phone number, select that contact, and click **Open chat**.
+5. Expand **Developer tools** above the conversation list, choose an existing
+   database user, and click **Use this user** (this panel opens automatically
+   when no authenticated session is active). Add a contact by their username or
+   phone number, select that contact, and click **Open chat**.
    Open a second client window with another existing user to test live messages.
    Messages are saved before they are delivered; recent history remains after
    reconnecting. Ctrl+Enter sends a message.

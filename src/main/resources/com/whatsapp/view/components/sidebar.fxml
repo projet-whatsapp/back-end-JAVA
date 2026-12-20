@@ -13,9 +13,13 @@
       fx:controller="com.whatsapp.controller.SidebarController"
       styleClass="sidebar"
       alignment="TOP_CENTER"
-      spacing="16">
+      spacing="10">
 
     <children>
+
+        <StackPane styleClass="sidebar-brand" accessibleText="WhatsApp Desktop">
+            <FontIcon iconLiteral="mdi2w-whatsapp" iconSize="24"/>
+        </StackPane>
 
         <Button fx:id="homeButton"
                 onAction="#showHome"
@@ -23,7 +27,7 @@
                 accessibleText="Home">
             <graphic>
                 <FontIcon iconLiteral="mdi2h-home-outline"
-                          iconSize="24"/>
+                          iconSize="22"/>
             </graphic>
             <tooltip>
                 <Tooltip text="Home"/>
@@ -36,7 +40,7 @@
                 accessibleText="Messages">
             <graphic>
                 <FontIcon iconLiteral="mdi2m-message-text-outline"
-                          iconSize="24"/>
+                          iconSize="22"/>
             </graphic>
             <tooltip>
                 <Tooltip text="Messages"/>
@@ -49,7 +53,7 @@
                 accessibleText="Calls">
             <graphic>
                 <FontIcon iconLiteral="mdi2p-phone-outline"
-                          iconSize="24"/>
+                          iconSize="22"/>
             </graphic>
             <tooltip>
                 <Tooltip text="Calls"/>
@@ -62,7 +66,7 @@
                 accessibleText="Groups">
             <graphic>
                 <FontIcon iconLiteral="mdi2a-account-group-outline"
-                          iconSize="24"/>
+                          iconSize="22"/>
             </graphic>
             <tooltip>
                 <Tooltip text="Groups"/>
@@ -81,8 +85,8 @@
                 <StackPane fx:id="avatarContainer"
                            styleClass="avatar-placeholder">
                     <FontIcon fx:id="avatarFallback"
-                              iconLiteral="mdi2a-account-circle-outline"
-                              iconSize="34"/>
+                              iconLiteral="mdi2a-account-outline"
+                              iconSize="22"/>
                 </StackPane>
             </graphic>
             <tooltip>

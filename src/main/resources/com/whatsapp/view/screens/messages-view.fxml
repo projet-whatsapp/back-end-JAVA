@@ -10,47 +10,66 @@
             stylesheets="@../styles/app.css"
             styleClass="chat-screen">
 
-    <!-- TOP -->
     <top>
-        <VBox spacing="12" styleClass="connection-bar">
+        <VBox spacing="8" styleClass="connection-bar">
 
-            <HBox spacing="12" alignment="CENTER_LEFT">
+            <HBox spacing="12" alignment="CENTER_LEFT" styleClass="connection-header-row">
                 <Label text="Messages" styleClass="screen-title"/>
-                <Region fx:id="statusDot" styleClass="status-dot"/>
-                <Label fx:id="connectionLabel"
-                       text="Disconnected"
-                       styleClass="muted-label"/>
+
+                <HBox spacing="7" alignment="CENTER_LEFT" styleClass="status-pill">
+                    <Region fx:id="statusDot" styleClass="status-dot"/>
+                    <Label fx:id="connectionLabel"
+                           text="Disconnected"
+                           styleClass="muted-label"/>
+                </HBox>
 
                 <Region HBox.hgrow="ALWAYS"/>
 
                 <Button fx:id="connectButton"
                         text="Connect"
-                        onAction="#connect"/>
+                        onAction="#connect"
+                        styleClass="button-secondary"/>
 
                 <Button fx:id="refreshButton"
                         text="Refresh"
-                        onAction="#refresh"/>
+                        onAction="#refresh"
+                        styleClass="button-secondary"/>
             </HBox>
 
-            <HBox spacing="10" alignment="CENTER_LEFT">
-                <Label text="Test as existing user"
-                       styleClass="muted-label"
+            <Button fx:id="devToolsToggle"
+                    onAction="#toggleDevTools"
+                    styleClass="dev-tools-toggle"
+                    accessibleText="Show developer tools">
+                <graphic>
+                    <FontIcon fx:id="devToolsChevron" iconLiteral="mdi2c-chevron-right" iconSize="16"/>
+                </graphic>
+                <text>Developer tools</text>
+            </Button>
+
+            <VBox fx:id="devToolsPanel"
+                  spacing="8"
+                  styleClass="dev-tools-panel"
+                  visible="false"
+                  managed="false">
+                <Label text="Test as existing user (development mode)"
+                       styleClass="field-label"
                        labelFor="$userSelector"/>
-
-                <ComboBox fx:id="userSelector"
-                          promptText="Choose a database user"
-                          prefWidth="280"
-                          accessibleText="Choose a database user"/>
-
-                <Button fx:id="useUserButton"
-                        text="Use this user"
-                        onAction="#useUser"/>
-            </HBox>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <ComboBox fx:id="userSelector"
+                              promptText="Choose a database user"
+                              maxWidth="Infinity"
+                              accessibleText="Choose a database user"
+                              HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="useUserButton"
+                            text="Use this user"
+                            onAction="#useUser"
+                            styleClass="button-secondary"/>
+                </HBox>
+            </VBox>
 
         </VBox>
     </top>
 
-    <!-- LEFT: CONTACTS -->
     <left>
         <VBox spacing="10"
               prefWidth="300"
@@ -73,6 +92,7 @@
                 <Button fx:id="addContactButton"
                         text="Add"
                         onAction="#addContact"
+                        styleClass="button-secondary"
                         accessibleText="Add existing contact"/>
             </HBox>
 
@@ -91,7 +111,8 @@
 
                 <Button fx:id="openChatButton"
                         text="Open chat"
-                        onAction="#openChat"/>
+                        onAction="#openChat"
+                        styleClass="button-secondary"/>
             </HBox>
 
             <Separator/>
@@ -99,20 +120,25 @@
             <Label text="Conversations" styleClass="section-title"/>
 
             <ListView fx:id="conversationList"
+                      styleClass="conversation-list"
                       VBox.vgrow="ALWAYS"/>
 
         </VBox>
     </left>
 
-    <!-- CENTER: MESSAGES -->
     <center>
-        <VBox spacing="12" styleClass="message-panel">
+        <VBox styleClass="message-panel">
 
-            <Label fx:id="conversationTitle"
-                   text="Messages"
-                   styleClass="section-title"/>
+            <VBox spacing="2" styleClass="chat-header">
+                <Label fx:id="conversationTitle"
+                       text="Messages"
+                       styleClass="section-title"/>
+                <Label fx:id="conversationSubtitle"
+                       text="Select a conversation to start messaging"
+                       styleClass="chat-header-subtitle"/>
+            </VBox>
 
-            <StackPane VBox.vgrow="ALWAYS">
+            <StackPane VBox.vgrow="ALWAYS" styleClass="message-workspace">
 
                 <ListView fx:id="messageList"
                           styleClass="message-list"/>
@@ -128,26 +154,26 @@
 
             </StackPane>
 
-
-
-            <!-- ATTACHMENT PREVIEW -->
             <HBox fx:id="attachmentPreview"
                   alignment="CENTER_LEFT"
-                  spacing="10"
+                  spacing="12"
                   styleClass="attachment-preview"
                   visible="false"
                   managed="false"/>
-            <!-- MESSAGE INPUT + MEDIA MENU -->
-            <HBox spacing="10" alignment="BOTTOM_RIGHT">
 
-                <!-- ATTACHMENT MENU -->
+            <HBox spacing="10" alignment="BOTTOM_RIGHT" styleClass="composer-bar">
+
                 <MenuButton fx:id="attachMenuButton"
-                            accessibleText="Attach media"
+                            accessibleText="Attach media (preview only)"
                             styleClass="attach-button">
 
                     <graphic>
-                        <Label text="+" styleClass="attach-symbol"/>
+                        <FontIcon iconLiteral="mdi2p-plus" iconSize="22"/>
                     </graphic>
+
+                    <tooltip>
+                        <Tooltip text="Preview an image, video, or document (media sending is not yet available)"/>
+                    </tooltip>
 
                     <items>
                         <MenuItem text="Image" onAction="#selectImage">
@@ -170,7 +196,6 @@
                     </items>
                 </MenuButton>
 
-                <!-- MESSAGE INPUT -->
                 <TextArea fx:id="messageInput"
                           promptText="Write a message… (Ctrl+Enter to send)"
                           accessibleText="Write a message"
@@ -178,40 +203,41 @@
                           prefRowCount="2"
                           HBox.hgrow="ALWAYS"/>
 
-                <!-- SEND BUTTON -->
                 <Button fx:id="sendButton"
                         onAction="#sendMessage"
                         styleClass="send-icon-button"
                         accessibleText="Send message">
                     <graphic>
-                        <FontIcon iconLiteral="mdi2s-send" iconSize="20"/>
+                        <FontIcon iconLiteral="mdi2s-send" iconSize="19"/>
                     </graphic>
                 </Button>
 
-                <!-- VOICE BUTTON -->
                 <Button fx:id="voiceButton"
                         styleClass="voice-button"
-                        accessibleText="Record voice message">
+                        disable="true"
+                        accessibleText="Record voice message (coming soon)">
                     <graphic>
-                        <FontIcon iconLiteral="mdi2m-microphone"
-                                  iconSize="21"/>
+                        <FontIcon iconLiteral="mdi2m-microphone-outline"
+                                  iconSize="19"/>
                     </graphic>
+                    <tooltip>
+                        <Tooltip text="Voice messages are coming soon"/>
+                    </tooltip>
                 </Button>
 
             </HBox>
 
-
         </VBox>
     </center>
 
-    <!-- BOTTOM: FEEDBACK -->
     <bottom>
         <HBox fx:id="feedbackBanner"
               spacing="10"
               alignment="CENTER_LEFT"
               styleClass="feedback-banner"
               visible="false"
-              managed="false">
+              managed="false"
+              accessibleText="Notification">
 
             <FontIcon fx:id="feedbackIcon"
                       iconLiteral="mdi2i-information-outline"/>

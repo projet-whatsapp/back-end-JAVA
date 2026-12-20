@@ -1,457 +1,226 @@
+@import url("tokens.css");
+
+/* ==========================================================================
+   WHATSAPP DESKTOP — APPLICATION STYLES ("Obsidian & Emerald")
+   1. Base & typography       5. Authentication        9. Composer & media
+   2. Shared controls         6. Welcome               10. Feedback banners
+   3. App shell & sidebar     7. Chat layout           11. Profile
+   4. Buttons & inputs        8. Conversations         12. Empty states
+   ========================================================================== */
+
 /* =================================
-   WHATSAPP - APPLICATION THEME
+   1. BASE & TYPOGRAPHY
    ================================= */
 
 .root {
     -fx-font-family: "Segoe UI", "System", sans-serif;
-
-    /* Surfaces */
-    -color-bg: #111113;
-    -color-surface: #1D1E20;
-    -color-panel: #19191D;
-    -color-input: #29262E;
-    -color-hover: #382744;
-    -color-border: #34303B;
-    -color-border-subtle: #302A35;
-    -color-divider: #493B50;
-
-    /* Brand */
-    -color-primary: #73458E;
-    -color-primary-hover: #8A56A8;
-    -color-primary-strong: #4C2365;
-    -color-primary-soft: #3D284C;
-    -color-primary-border: #7F5D99;
-    -color-on-primary: #FFFFFF;
-
-    /* Text */
-    -color-text: #F5EEF9;
-    -color-heading: #F0E8F5;
-    -color-text-secondary: #C4B6CE;
-    -color-text-muted: #A99AB3;
-    -color-accent: #C4A4DA;
-
-    /* Status */
-    -color-success: #34D399;
-    -color-success-bg: #142B23;
-    -color-success-border: #1F5C46;
-    -color-danger: #FCA5A5;
-    -color-danger-bg: #33181E;
-    -color-danger-border: #7F2D3D;
-    -color-info: #E8D8F2;
-    -color-info-bg: #1D1E20;
-    -color-info-border: #34303B;
-    -color-focus-ring: #C4A4DA;
-
     -fx-background-color: -color-bg;
+    -fx-text-fill: -color-text;
+}
+
+.label {
+    -fx-text-fill: -color-text;
+}
+
+.screen-title {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.section-title {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.muted-label {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 13px;
+}
+
+.eyebrow {
+    -fx-text-fill: -color-accent;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.tooltip {
+    -fx-background-color: -tooltip-bg;
+    -fx-text-fill: -color-heading;
+    -fx-background-radius: 6px;
+    -fx-border-color: -tooltip-border;
+    -fx-border-radius: 6px;
+    -fx-padding: 6 10 6 10;
+    -fx-font-size: 12px;
+    -fx-effect: dropshadow(gaussian, -p-black-55, 12, 0.2, 0, 4);
 }
 
 /* =================================
-   SHARED CONTROLS
+   2. SHARED CONTROLS
    ================================= */
 
-.button,
 .text-field,
+.password-field,
 .text-area,
 .combo-box {
-    -fx-border-color: transparent;
+    -fx-background-color: -input-bg;
+    -fx-text-fill: -input-text;
+    -fx-prompt-text-fill: -input-prompt;
+    -fx-background-radius: 8px;
+    -fx-border-color: -input-border;
+    -fx-border-radius: 8px;
     -fx-border-width: 1px;
+    -fx-font-size: 13px;
 }
 
-.button:focused,
+.text-field,
+.password-field {
+    -fx-padding: 9 12 9 12;
+}
+
+.text-field:hover,
+.password-field:hover,
+.text-area:hover,
+.combo-box:hover {
+    -fx-border-color: -input-border-hover;
+}
+
 .text-field:focused,
+.password-field:focused,
 .text-area:focused,
 .combo-box:focused {
     -fx-border-color: -color-focus-ring;
-    -fx-border-width: 1px;
-    -fx-effect: dropshadow(gaussian, rgba(196, 164, 218, 0.25), 6, 0.2, 0, 0);
+    -fx-effect: dropshadow(gaussian, -color-focus-glow, 6, 0.3, 0, 0);
 }
 
-.button:disabled,
+.text-field.error,
+.password-field.error,
+.text-area.error,
+.combo-box.error {
+    -fx-border-color: -color-danger-icon;
+}
+
 .text-field:disabled,
+.password-field:disabled,
 .text-area:disabled,
 .combo-box:disabled,
+.button:disabled,
+.menu-button:disabled,
 .list-view:disabled {
     -fx-opacity: 0.45;
     -fx-cursor: default;
 }
 
-.tooltip {
-    -fx-background-color: #2E2635;
-    -fx-text-fill: -color-text;
-    -fx-background-radius: 6px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 6px;
-    -fx-padding: 6 10 6 10;
-    -fx-font-size: 12px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 10, 0.2, 0, 3);
+.combo-box .list-cell {
+    -fx-text-fill: -input-text;
+    -fx-padding: 4 8 4 4;
 }
 
-/* =================================
-   SIDEBAR
-   ================================= */
-
-.sidebar {
-    -fx-background-color: -color-surface;
-    -fx-pref-width: 80px;
-    -fx-min-width: 80px;
-    -fx-max-width: 80px;
-    -fx-padding: 24 16 16 16;
-    -fx-alignment: TOP_CENTER;
-    -fx-border-color: transparent -color-border-subtle transparent transparent;
-    -fx-border-width: 0 1 0 0;
-}
-
-.nav-button {
-    -fx-background-color: transparent;
-    -fx-pref-width: 48px;
-    -fx-pref-height: 48px;
-    -fx-min-width: 48px;
-    -fx-min-height: 48px;
-    -fx-max-width: 48px;
-    -fx-max-height: 48px;
-    -fx-background-radius: 14px;
-    -fx-border-color: transparent;
-    -fx-border-width: 2px;
-    -fx-border-radius: 14px;
-    -fx-padding: 0;
-    -fx-cursor: hand;
-}
-
-.nav-button .ikonli-font-icon {
-    -fx-icon-color: -color-accent;
-    -fx-icon-size: 23px;
-}
-
-.nav-button:hover {
-    -fx-background-color: -color-hover;
-}
-
-.nav-button:pressed {
-    -fx-background-color: -color-primary-soft;
-}
-
-.nav-button:focused {
-    -fx-border-color: -color-focus-ring;
-    -fx-effect: none;
-}
-
-.nav-button.active {
-    -fx-background-color: -color-primary-strong;
-}
-
-.nav-button.active .ikonli-font-icon {
-    -fx-icon-color: -color-on-primary;
-}
-
-/* Profile avatar in sidebar */
-
-.avatar-placeholder {
-    -fx-pref-width: 42px;
-    -fx-pref-height: 42px;
-    -fx-min-width: 42px;
-    -fx-min-height: 42px;
-    -fx-max-width: 42px;
-    -fx-max-height: 42px;
-    -fx-background-color: -color-primary-strong;
-    -fx-background-radius: 50%;
-    -fx-border-color: -color-primary-border;
-    -fx-border-radius: 50%;
-    -fx-alignment: CENTER;
-}
-
-.avatar-placeholder .ikonli-font-icon {
-    -fx-icon-color: -color-info;
-}
-
-.sidebar-divider {
-    -fx-background-color: -color-divider;
-    -fx-pref-height: 1px;
-    -fx-max-width: 40px;
-}
-
-/* =================================
-   CONTENT AREA
-   ================================= */
-
-.content-area {
-    -fx-background-color: -color-bg;
-}
-
-.screen-placeholder {
-    -fx-background-color: -color-bg;
-    -fx-alignment: CENTER;
-    -fx-padding: 32;
-}
-
-.screen-title {
-    -fx-text-fill: -color-accent;
-    -fx-font-size: 24px;
-    -fx-font-weight: bold;
-}
-
-.screen-subtitle {
-    -fx-text-fill: -color-text-secondary;
-    -fx-font-size: 14px;
-}
-
-.section-title {
-    -fx-text-fill: -color-heading;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-}
-
-.muted-label {
-    -fx-text-fill: -color-text-secondary;
-}
-
-/* =================================
-   EMPTY STATES & WELCOME
-   ================================= */
-
-.empty-state-card {
-    -fx-alignment: CENTER;
-    -fx-spacing: 12px;
-    -fx-padding: 40 48 40 48;
+.combo-box-popup .list-view {
     -fx-background-color: -color-panel;
-    -fx-background-radius: 16px;
     -fx-border-color: -color-border;
-    -fx-border-radius: 16px;
-    -fx-max-width: 520px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-padding: 4;
+    -fx-effect: dropshadow(gaussian, -p-black-55, 14, 0.2, 0, 4);
 }
 
-.empty-state-icon {
-    -fx-pref-width: 72px;
-    -fx-pref-height: 72px;
-    -fx-min-width: 72px;
-    -fx-min-height: 72px;
-    -fx-max-width: 72px;
-    -fx-max-height: 72px;
+.combo-box-popup .list-cell {
+    -fx-text-fill: -color-text;
+    -fx-padding: 8 10 8 10;
+    -fx-background-radius: 6px;
+}
+
+.combo-box-popup .list-cell:hover,
+.combo-box-popup .list-cell:selected {
     -fx-background-color: -color-hover;
-    -fx-background-radius: 50%;
-    -fx-alignment: CENTER;
-    -fx-margin: 0 0 8 0;
-}
-
-.empty-state-icon .ikonli-font-icon {
-    -fx-icon-color: -color-accent;
-    -fx-icon-size: 34px;
-}
-
-.empty-state-title {
     -fx-text-fill: -color-heading;
-    -fx-font-size: 20px;
-    -fx-font-weight: bold;
 }
 
-.empty-state-description {
-    -fx-text-fill: -color-text-secondary;
-    -fx-font-size: 14px;
+.text-area .content {
+    -fx-background-color: -input-bg;
+    -fx-background-radius: 8px;
+}
+
+.text-area:focused .content {
+    -fx-background-color: -input-bg;
+}
+
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar {
+    -fx-background-color: transparent;
+    -fx-pref-width: 10px;
+    -fx-pref-height: 10px;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: -color-border;
+    -fx-background-radius: 999px;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: -color-border-strong;
+}
+
+.scroll-bar .track {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.scroll-bar .increment-arrow,
+.scroll-bar .decrement-arrow {
+    -fx-shape: " ";
+    -fx-padding: 0;
+}
+
+.list-view {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+.list-view .placeholder .label {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 13px;
     -fx-wrap-text: true;
     -fx-text-alignment: CENTER;
-    -fx-max-width: 400px;
+    -fx-padding: 24 16 24 16;
 }
 
-.welcome-title {
-    -fx-font-size: 28px;
-    -fx-font-weight: bold;
-    -fx-text-fill: -color-heading;
+.separator .line {
+    -fx-border-color: -color-border-subtle;
+    -fx-border-width: 1px 0 0 0;
 }
 
-.welcome-description {
-    -fx-font-size: 15px;
-    -fx-font-weight: bold;
-    -fx-text-fill: -color-accent;
-}
-
-.welcome-action-card {
-    -fx-background-color: -color-surface;
-    -fx-border-color: -color-border;
-    -fx-border-width: 1px;
-    -fx-border-radius: 16px;
-    -fx-background-radius: 16px;
-    -fx-text-fill: -color-heading;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-    -fx-content-display: TOP;
-    -fx-graphic-text-gap: 12px;
-    -fx-cursor: hand;
-}
-
-.welcome-action-card .ikonli-font-icon {
-    -fx-icon-color: -color-accent;
-    -fx-icon-size: 32px;
-}
-
-.welcome-action-card:hover {
-    -fx-background-color: -color-hover;
-    -fx-border-color: -color-primary-border;
-}
-
-.welcome-action-card:focused {
-    -fx-border-color: -color-focus-ring;
-    -fx-border-width: 2px;
-}
-
-.welcome-card-title {
-    -fx-text-fill: -color-heading;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-}
-
-.welcome-card-subtitle {
+.field-label {
     -fx-text-fill: -color-text-secondary;
     -fx-font-size: 12px;
-    -fx-font-weight: normal;
+    -fx-font-weight: bold;
 }
 
-.welcome-footer {
+.field-hint {
+    -fx-text-fill: -color-text-faint;
+    -fx-font-size: 11px;
+}
+
+.field-error {
+    -fx-text-fill: -color-danger;
     -fx-font-size: 12px;
-    -fx-text-fill: -color-text-muted;
 }
-
-/* =================================
-   MESSAGES SCREEN
-   ================================= */
-
-.chat-screen {
-    -fx-background-color: -color-bg;
-}
-
-.connection-bar {
-    -fx-padding: 16 24 16 24;
-    -fx-background-color: -color-surface;
-    -fx-border-color: transparent transparent -color-border-subtle transparent;
-    -fx-border-width: 0 0 1 0;
-}
-
-.status-dot {
-    -fx-pref-width: 8px;
-    -fx-pref-height: 8px;
-    -fx-min-width: 8px;
-    -fx-min-height: 8px;
-    -fx-max-width: 8px;
-    -fx-max-height: 8px;
-    -fx-background-radius: 50%;
-    -fx-background-color: -color-text-muted;
-}
-
-.status-dot.connected {
-    -fx-background-color: -color-success;
-}
-
-.status-dot.connecting {
-    -fx-background-color: #FBBF24;
-}
-
-.status-dot.disconnected {
-    -fx-background-color: -color-danger;
-}
-
-.conversation-panel {
-    -fx-padding: 16;
-    -fx-background-color: -color-panel;
-    -fx-border-color: transparent -color-border-subtle transparent transparent;
-    -fx-border-width: 0 1 0 0;
-}
-
-.message-panel {
-    -fx-padding: 16 24 16 24;
-}
-
-.message-workspace {
-    -fx-background-color: -color-bg;
-}
-
-/* General chat buttons */
-
-.chat-screen .button {
-    -fx-background-color: -color-hover;
-    -fx-text-fill: -color-text;
-    -fx-background-radius: 8px;
-    -fx-border-radius: 8px;
-    -fx-padding: 8 14 8 14;
-    -fx-font-size: 13px;
-    -fx-cursor: hand;
-}
-
-.chat-screen .button:hover {
-    -fx-background-color: #58346E;
-}
-
-.chat-screen .button:pressed {
-    -fx-background-color: -color-primary-soft;
-}
-
-/* Send button */
-
-.chat-screen .primary-button {
-    -fx-background-color: -color-primary;
-    -fx-text-fill: -color-on-primary;
-    -fx-font-weight: bold;
-}
-
-.chat-screen .primary-button:hover {
-    -fx-background-color: -color-primary-hover;
-}
-
-.chat-screen .primary-button:pressed {
-    -fx-background-color: -color-primary-strong;
-}
-
-/* =================================
-   MEDIA ATTACHMENT BUTTON (+)
-   ================================= */
-
-.chat-screen .attach-button {
-    -fx-background-color: -color-primary;
-
-    -fx-min-width: 36px;
-    -fx-pref-width: 36px;
-    -fx-max-width: 36px;
-
-    -fx-min-height: 36px;
-    -fx-pref-height: 36px;
-    -fx-max-height: 36px;
-
-    -fx-padding: 0;
-    -fx-content-display: graphic-only;
-    -fx-alignment: center;
-
-    -fx-background-radius: 9px;
-    -fx-border-color: transparent;
-    -fx-border-radius: 9px;
-
-    -fx-cursor: hand;
-}
-
-/* Plus symbol */
-
-.chat-screen .attach-button .attach-symbol {
-    -fx-text-fill: #FFFFFF;
-    -fx-font-family: "Segoe UI";
-    -fx-font-size: 24px;
-    -fx-font-weight: bold;
-    -fx-padding: 0;
-    -fx-alignment: center;
-    -fx-text-alignment: center;
-}
-
-.chat-screen .attach-button:hover {
-    -fx-background-color: -color-primary-hover;
-}
-
-.chat-screen .attach-button:pressed {
-    -fx-background-color: -color-primary-strong;
-}
-
-.chat-screen .attach-button:focused {
-    -fx-border-color: -color-focus-ring;
-    -fx-border-width: 1px;
-}
-
-/* =================================
-   MEDIA ATTACHMENT MENU
-   ================================= */
 
 .context-menu {
     -fx-background-color: -color-panel;
@@ -460,31 +229,23 @@
     -fx-border-radius: 10px;
     -fx-border-width: 1px;
     -fx-padding: 6px;
-    -fx-effect: dropshadow(
-            gaussian,
-            rgba(0, 0, 0, 0.45),
-            12,
-            0.2,
-            0,
-            4
-    );
+    -fx-effect: dropshadow(gaussian, -p-black-55, 16, 0.2, 0, 6);
 }
 
 .context-menu .menu-item {
     -fx-background-color: transparent;
-    -fx-padding: 10 14 10 12;
-    -fx-background-radius: 7px;
+    -fx-padding: 9 14 9 10;
+    -fx-background-radius: 6px;
     -fx-cursor: hand;
 }
 
 .context-menu .menu-item .label {
     -fx-text-fill: -color-text;
-    -fx-font-family: "Segoe UI";
     -fx-font-size: 13px;
 }
 
 .context-menu .menu-item .ikonli-font-icon {
-    -fx-icon-color: -color-accent;
+    -fx-icon-color: -color-text-secondary;
     -fx-icon-size: 18px;
 }
 
@@ -495,390 +256,361 @@
 
 .context-menu .menu-item:hover .label,
 .context-menu .menu-item:focused .label {
-    -fx-text-fill: #FFFFFF;
+    -fx-text-fill: -color-heading;
 }
 
 .context-menu .menu-item:hover .ikonli-font-icon,
 .context-menu .menu-item:focused .ikonli-font-icon {
-    -fx-icon-color: #FFFFFF;
-}
-
-/* =================================
-   INPUTS
-   ================================= */
-
-.chat-screen .text-field,
-.chat-screen .text-area,
-.chat-screen .combo-box {
-    -fx-background-color: -color-input;
-    -fx-text-fill: -color-text;
-    -fx-prompt-text-fill: -color-text-muted;
-    -fx-background-radius: 8px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 8px;
-    -fx-border-width: 1px;
-}
-
-.chat-screen .text-field:focused,
-.chat-screen .text-area:focused,
-.chat-screen .combo-box:focused {
-    -fx-border-color: -color-focus-ring;
-}
-
-.chat-screen .text-field:invalid,
-.chat-screen .text-field.error {
-    -fx-border-color: -color-danger;
-}
-
-.chat-screen .text-area .content {
-    -fx-background-color: -color-input;
-}
-
-.chat-screen .combo-box .list-cell {
-    -fx-text-fill: -color-text;
-}
-
-.chat-screen .combo-box-popup .list-view {
-    -fx-background-color: -color-input;
-    -fx-border-color: -color-border;
-}
-
-.field-label {
-    -fx-text-fill: -color-text-secondary;
-    -fx-font-size: 12px;
-    -fx-font-weight: bold;
-}
-
-.field-error {
-    -fx-text-fill: -color-danger;
-    -fx-font-size: 12px;
-}
-
-.chat-screen .list-view,
-.chat-screen .list-cell {
-    -fx-background-color: transparent;
-    -fx-text-fill: -color-text;
-}
-
-.chat-screen .list-view {
-    -fx-border-color: -color-border;
-    -fx-border-radius: 8px;
-    -fx-background-radius: 8px;
-    -fx-padding: 4;
-}
-
-.chat-screen .list-cell {
-    -fx-padding: 10;
-    -fx-background-radius: 8px;
-}
-
-.chat-screen .list-cell:hover {
-    -fx-background-color: rgba(56, 39, 68, 0.45);
-}
-
-.chat-screen .list-cell:selected {
-    -fx-background-color: -color-primary-soft;
-}
-
-.chat-screen .list-view .placeholder .label {
-    -fx-text-fill: -color-text-muted;
-    -fx-wrap-text: true;
-    -fx-padding: 16;
-    -fx-text-alignment: CENTER;
-}
-
-.chat-screen .scroll-bar {
-    -fx-background-color: transparent;
-}
-
-.chat-screen .scroll-bar .thumb {
-    -fx-background-color: -color-divider;
-    -fx-background-radius: 4px;
-}
-
-/* Conversation list rows */
-
-.conversation-cell {
-    -fx-spacing: 2px;
-}
-
-.conversation-name {
-    -fx-text-fill: -color-heading;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
-}
-
-.conversation-meta {
-    -fx-text-fill: -color-text-muted;
-    -fx-font-size: 12px;
-}
-
-/* Message bubbles */
-
-.message-list {
-    -fx-border-color: transparent;
-    -fx-background-color: transparent;
-}
-
-.message-list .list-cell,
-.message-list .list-cell:hover,
-.message-list .list-cell:selected {
-    -fx-background-color: transparent;
-    -fx-padding: 4 8 4 8;
-}
-
-.message-row {
-    -fx-alignment: CENTER_LEFT;
-}
-
-.message-row.own-row {
-    -fx-alignment: CENTER_RIGHT;
-}
-
-.message-bubble {
-    -fx-padding: 10 14 10 14;
-    -fx-background-radius: 14px;
-    -fx-spacing: 4px;
-    -fx-max-width: 560px;
-}
-
-.own-message {
-    -fx-background-color: -color-primary-strong;
-    -fx-background-radius: 14px 14px 4px 14px;
-}
-
-.received-message {
-    -fx-background-color: -color-input;
-    -fx-background-radius: 14px 14px 14px 4px;
-}
-
-.message-author {
-    -fx-text-fill: -color-accent;
-    -fx-font-size: 11px;
-    -fx-font-weight: bold;
-}
-
-.own-message .message-author {
-    -fx-text-fill: #E3CBF0;
-}
-
-.message-content {
-    -fx-text-fill: -color-text;
-    -fx-font-size: 14px;
-}
-
-.chat-screen .text-area.message-text-area,
-.chat-screen .text-area.message-text-area .content,
-.chat-screen .text-area.message-text-area .scroll-pane,
-.chat-screen .text-area.message-text-area .viewport {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-padding: 0;
-}
-
-.chat-screen .text-area.message-text-area {
-    -fx-text-fill: -color-text;
-    -fx-font-size: 14px;
-    -fx-focus-color: transparent;
-    -fx-faint-focus-color: transparent;
-    -fx-effect: none;
-}
-
-.scroll-bottom-button {
-    -fx-background-color: -color-primary-strong;
-    -fx-text-fill: -color-on-primary;
-    -fx-background-radius: 16px;
-    -fx-border-color: -color-primary-border;
-    -fx-border-radius: 16px;
-    -fx-padding: 6 14 6 14;
-    -fx-font-size: 12px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.4), 8, 0.2, 0, 2);
-}
-
-/* Feedback banner */
-
-.feedback-banner {
-    -fx-padding: 10 24 10 24;
-    -fx-background-color: -color-info-bg;
-    -fx-border-color: -color-info-border;
-    -fx-border-width: 1px 0 0 0;
-    -fx-alignment: CENTER_LEFT;
-}
-
-.feedback-banner .ikonli-font-icon {
-    -fx-icon-size: 16px;
-}
-
-.feedback-label {
-    -fx-text-fill: -color-info;
-    -fx-font-size: 13px;
-}
-
-.feedback-banner.info {
-    -fx-background-color: -color-info-bg;
-    -fx-border-color: -color-info-border;
-}
-
-.feedback-banner.info .ikonli-font-icon,
-.feedback-banner.info .feedback-label {
-    -fx-text-fill: -color-info;
     -fx-icon-color: -color-accent;
 }
 
-.feedback-banner.success {
-    -fx-background-color: -color-success-bg;
-    -fx-border-color: -color-success-border;
-}
-
-.feedback-banner.success .ikonli-font-icon,
-.feedback-banner.success .feedback-label {
-    -fx-text-fill: -color-success;
-    -fx-icon-color: -color-success;
-}
-
-.feedback-banner.error {
-    -fx-background-color: -color-danger-bg;
-    -fx-border-color: -color-danger-border;
-}
-
-.feedback-banner.error .ikonli-font-icon,
-.feedback-banner.error .feedback-label {
-    -fx-text-fill: -color-danger;
-    -fx-icon-color: -color-danger;
-}
-
-.chat-screen .banner-dismiss-button {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-padding: 4;
-    -fx-min-width: 28px;
-    -fx-min-height: 28px;
-}
-
-.chat-screen .banner-dismiss-button .ikonli-font-icon {
-    -fx-icon-color: -color-text-secondary;
-}
-
-.chat-screen .banner-dismiss-button:hover {
-    -fx-background-color: rgba(255, 255, 255, 0.08);
-}
-
-.chat-screen .banner-dismiss-button:hover .ikonli-font-icon {
-    -fx-icon-color: -color-text;
-}
-
 /* =================================
-   PROFILE SCREEN
+   3. APP SHELL & SIDEBAR
    ================================= */
 
-.profile-card {
-    -fx-alignment: TOP_CENTER;
-    -fx-spacing: 8px;
-    -fx-padding: 36 48 32 48;
-    -fx-background-color: -color-panel;
-    -fx-background-radius: 16px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 16px;
-    -fx-min-width: 360px;
-    -fx-max-width: 440px;
+.app-root {
+    -fx-background-color: -color-bg;
 }
 
-.profile-avatar {
-    -fx-pref-width: 88px;
-    -fx-pref-height: 88px;
-    -fx-min-width: 88px;
-    -fx-min-height: 88px;
-    -fx-max-width: 88px;
-    -fx-max-height: 88px;
-    -fx-background-color: -color-primary-strong;
-    -fx-background-radius: 50%;
+.content-area {
+    -fx-background-color: -color-bg;
+}
+
+.sidebar {
+    -fx-background-color: -sidebar-bg;
+    -fx-pref-width: 76px;
+    -fx-min-width: 76px;
+    -fx-max-width: 76px;
+    -fx-padding: 16 12 16 12;
+    -fx-alignment: TOP_CENTER;
+    -fx-spacing: 10px;
+    -fx-border-color: transparent -sidebar-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.sidebar-brand {
+    -fx-pref-width: 44px;
+    -fx-pref-height: 44px;
+    -fx-min-width: 44px;
+    -fx-min-height: 44px;
+    -fx-max-width: 44px;
+    -fx-max-height: 44px;
+    -fx-margin: 0 0 10 0;
+    -fx-background-color: -color-primary-soft;
     -fx-border-color: -color-primary-border;
-    -fx-border-radius: 50%;
-    -fx-border-width: 2px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
     -fx-alignment: CENTER;
 }
 
-.profile-avatar .ikonli-font-icon {
-    -fx-icon-color: -color-info;
-    -fx-icon-size: 44px;
+.sidebar-brand .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+    -fx-icon-size: 24px;
 }
 
-.profile-name {
-    -fx-text-fill: -color-heading;
-    -fx-font-size: 20px;
-    -fx-font-weight: bold;
-}
-
-.profile-username {
-    -fx-text-fill: -color-accent;
-    -fx-font-size: 14px;
-}
-
-.profile-details {
-    -fx-spacing: 12px;
-    -fx-padding: 20 0 0 0;
-    -fx-margin: 12 0 0 0;
-    -fx-border-color: -color-border transparent transparent transparent;
-    -fx-border-width: 1 0 0 0;
-}
-
-.profile-detail-label {
-    -fx-text-fill: -color-text-muted;
-    -fx-font-size: 12px;
-}
-
-.profile-detail-value {
-    -fx-text-fill: -color-text;
-    -fx-font-size: 14px;
-}
-
-.profile-sign-out {
-    -fx-margin: 16 0 0 0;
-    -fx-background-color: -color-hover;
-    -fx-text-fill: -color-text;
-    -fx-background-radius: 8px;
+.nav-button {
+    -fx-background-color: transparent;
+    -fx-pref-width: 48px;
+    -fx-pref-height: 48px;
+    -fx-min-width: 48px;
+    -fx-min-height: 48px;
+    -fx-max-width: 48px;
+    -fx-max-height: 48px;
+    -fx-background-radius: 10px;
     -fx-border-color: transparent;
-    -fx-border-radius: 8px;
-    -fx-padding: 9 16 9 16;
-    -fx-font-size: 13px;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-padding: 0;
     -fx-cursor: hand;
 }
 
-.profile-sign-out:hover {
-    -fx-background-color: #58346E;
+.nav-button .ikonli-font-icon {
+    -fx-icon-color: -nav-icon;
+    -fx-icon-size: 22px;
 }
 
-.profile-sign-out:focused {
+.nav-button:hover {
+    -fx-background-color: -nav-bg-hover;
+}
+
+.nav-button:hover .ikonli-font-icon {
+    -fx-icon-color: -nav-icon-hover;
+}
+
+.nav-button:pressed {
+    -fx-background-color: -color-hover;
+}
+
+.nav-button:focused {
+    -fx-border-color: -color-focus-ring;
+    -fx-effect: none;
+}
+
+.nav-button.active {
+    -fx-background-color: -nav-bg-active;
+    -fx-border-color: -color-primary-border;
+}
+
+.nav-button.active .ikonli-font-icon {
+    -fx-icon-color: -nav-icon-active;
+}
+
+.avatar {
+    -fx-background-color: -avatar-bg;
+    -fx-border-color: -avatar-border;
+    -fx-border-width: 1px;
+    -fx-alignment: CENTER;
+}
+
+.avatar-initials {
+    -fx-text-fill: -avatar-text;
+    -fx-font-weight: bold;
+}
+
+.avatar-md {
+    -fx-pref-width: 40px;
+    -fx-pref-height: 40px;
+    -fx-min-width: 40px;
+    -fx-min-height: 40px;
+    -fx-max-width: 40px;
+    -fx-max-height: 40px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+}
+
+.avatar-md .avatar-initials {
+    -fx-font-size: 13px;
+}
+
+.avatar-lg {
+    -fx-pref-width: 76px;
+    -fx-pref-height: 76px;
+    -fx-min-width: 76px;
+    -fx-min-height: 76px;
+    -fx-max-width: 76px;
+    -fx-max-height: 76px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-width: 2px;
+}
+
+.avatar-lg .avatar-initials {
+    -fx-font-size: 24px;
+}
+
+.avatar-placeholder {
+    -fx-pref-width: 40px;
+    -fx-pref-height: 40px;
+    -fx-min-width: 40px;
+    -fx-min-height: 40px;
+    -fx-max-width: 40px;
+    -fx-max-height: 40px;
+    -fx-background-color: -avatar-bg;
+    -fx-border-color: -avatar-border;
+    -fx-border-width: 1px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-alignment: CENTER;
+}
+
+.avatar-placeholder .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+}
+
+.avatar-placeholder .avatar-initials {
+    -fx-font-size: 13px;
+}
+
+.sidebar-divider {
+    -fx-pref-height: 1px;
+    -fx-max-width: 36px;
+    -fx-margin: 4 0 4 0;
+}
+
+/* =================================
+   4. BUTTONS
+   ================================= */
+
+.button,
+.menu-button {
+    -fx-cursor: hand;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1px;
+    -fx-padding: 8 14 8 14;
+}
+
+.button-primary,
+.primary-button {
+    -fx-background-color: -button-primary-bg;
+    -fx-text-fill: -button-primary-text;
+    -fx-border-color: transparent;
+}
+
+.button-primary:hover,
+.primary-button:hover {
+    -fx-background-color: -button-primary-bg-hover;
+    -fx-text-fill: -button-primary-text;
+}
+
+.button-primary:pressed,
+.primary-button:pressed {
+    -fx-background-color: -button-primary-bg-pressed;
+}
+
+.button-primary:focused,
+.primary-button:focused {
+    -fx-border-color: -color-focus-ring;
+    -fx-effect: dropshadow(gaussian, -color-focus-glow, 6, 0.3, 0, 0);
+}
+
+.button:default {
+    -fx-effect: none;
+}
+
+.button.button-primary:default,
+.button.primary-button:default {
+    -fx-background-color: -button-primary-bg;
+    -fx-text-fill: -button-primary-text;
+    -fx-border-color: transparent;
+}
+
+.button-primary:default:hover,
+.primary-button:default:hover {
+    -fx-background-color: -button-primary-bg-hover;
+    -fx-text-fill: -button-primary-text;
+}
+
+.button-primary:default:pressed,
+.primary-button:default:pressed {
+    -fx-background-color: -button-primary-bg-pressed;
+}
+
+.button-secondary:default {
+    -fx-background-color: -button-secondary-bg;
+    -fx-text-fill: -button-secondary-text;
+    -fx-border-color: -button-secondary-border;
+}
+
+.button-secondary {
+    -fx-background-color: -button-secondary-bg;
+    -fx-text-fill: -button-secondary-text;
+    -fx-border-color: -button-secondary-border;
+}
+
+.button-secondary:hover {
+    -fx-background-color: -button-secondary-bg-hover;
+    -fx-border-color: -color-border-strong;
+    -fx-text-fill: -color-heading;
+}
+
+.button-secondary:pressed {
+    -fx-background-color: -button-secondary-bg-pressed;
+}
+
+.button-secondary:focused {
+    -fx-border-color: -color-focus-ring;
+    -fx-effect: none;
+}
+
+.button-ghost {
+    -fx-background-color: transparent;
+    -fx-text-fill: -color-text-secondary;
+    -fx-border-color: transparent;
+}
+
+.button-ghost:hover {
+    -fx-background-color: -p-white-04;
+    -fx-text-fill: -color-heading;
+}
+
+.button-ghost:pressed {
+    -fx-background-color: -color-hover;
+}
+
+.button-ghost:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.icon-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-min-width: 38px;
+    -fx-pref-width: 38px;
+    -fx-max-width: 38px;
+    -fx-min-height: 38px;
+    -fx-pref-height: 38px;
+    -fx-max-height: 38px;
+    -fx-alignment: CENTER;
+}
+
+.icon-button .ikonli-font-icon {
+    -fx-icon-color: -color-text-secondary;
+    -fx-icon-size: 19px;
+}
+
+.icon-button:hover {
+    -fx-background-color: -p-white-08;
+}
+
+.icon-button:hover .ikonli-font-icon {
+    -fx-icon-color: -color-heading;
+}
+
+.icon-button:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.link-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -color-accent;
+    -fx-font-weight: bold;
+    -fx-padding: 4 6 4 6;
+}
+
+.link-button:hover {
+    -fx-background-color: transparent;
+    -fx-text-fill: -color-accent-strong;
+    -fx-underline: true;
+}
+
+.link-button:focused {
     -fx-border-color: -color-focus-ring;
 }
 
 /* =================================
-   AUTHENTICATION (LOGIN / SIGNUP)
+   5. AUTHENTICATION (LOGIN / SIGNUP)
    ================================= */
 
 .auth-screen,
-.auth-screen > .viewport {
+.auth-screen > .viewport,
+.screen-scroll,
+.screen-scroll > .viewport {
     -fx-background-color: -color-bg;
 }
 
 .auth-screen {
-    -fx-padding: 24;
+    -fx-padding: 20;
 }
 
 .auth-scroll-content {
-    -fx-padding: 8;
+    -fx-padding: 12;
     -fx-alignment: CENTER;
 }
 
 .auth-card {
     -fx-spacing: 14px;
-    -fx-padding: 30 36 26 36;
+    -fx-padding: 28 32 24 32;
     -fx-background-color: -color-panel;
-    -fx-background-radius: 16px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 16px;
-    -fx-pref-width: 430px;
-    -fx-max-width: 430px;
+    -fx-background-radius: 18px;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 18px;
+    -fx-pref-width: 420px;
+    -fx-max-width: 420px;
 }
 
 .auth-header {
@@ -886,22 +618,23 @@
 }
 
 .auth-logo {
-    -fx-pref-width: 58px;
-    -fx-pref-height: 58px;
-    -fx-min-width: 58px;
-    -fx-min-height: 58px;
-    -fx-max-width: 58px;
-    -fx-max-height: 58px;
-    -fx-background-color: -color-primary-strong;
-    -fx-background-radius: 18px;
+    -fx-pref-width: 54px;
+    -fx-pref-height: 54px;
+    -fx-min-width: 54px;
+    -fx-min-height: 54px;
+    -fx-max-width: 54px;
+    -fx-max-height: 54px;
+    -fx-background-color: -color-primary-soft;
+    -fx-background-radius: 14px;
     -fx-border-color: -color-primary-border;
-    -fx-border-radius: 18px;
+    -fx-border-radius: 14px;
     -fx-border-width: 1px;
-    -fx-margin: 0 0 4 0;
+    -fx-margin: 0 0 6 0;
+    -fx-alignment: CENTER;
 }
 
 .auth-logo .ikonli-font-icon {
-    -fx-icon-color: -color-on-primary;
+    -fx-icon-color: -color-accent;
 }
 
 .auth-title {
@@ -911,72 +644,26 @@
 }
 
 .auth-subtitle {
-    -fx-text-fill: -color-text-secondary;
+    -fx-text-fill: -color-text-muted;
     -fx-font-size: 13px;
 }
 
-.auth-banner {
-    -fx-border-width: 1px;
-    -fx-border-radius: 8px;
-    -fx-padding: 10 12 10 12;
+.auth-card .text-field,
+.auth-card .password-field {
+    -fx-padding: 9 38 9 12 9;
 }
 
-.auth-screen .text-field,
-.auth-screen .password-field {
-    -fx-background-color: -color-input;
-    -fx-text-fill: -color-text;
-    -fx-prompt-text-fill: -color-text-muted;
-    -fx-background-radius: 8px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 8px;
-    -fx-border-width: 1px;
-    -fx-padding: 9 38 9 12;
-    -fx-font-size: 13px;
-}
-
-.auth-screen .text-field:focused,
-.auth-screen .password-field:focused {
-    -fx-border-color: -color-focus-ring;
-}
-
-.auth-screen .text-field.error,
-.auth-screen .password-field.error {
-    -fx-border-color: -color-danger;
-}
-
-.auth-screen .button {
-    -fx-background-color: -color-hover;
-    -fx-text-fill: -color-text;
-    -fx-background-radius: 8px;
-    -fx-border-color: transparent;
-    -fx-border-radius: 8px;
-    -fx-padding: 9 14 9 14;
-    -fx-font-size: 13px;
-    -fx-cursor: hand;
-}
-
-.auth-screen .button:hover {
-    -fx-background-color: #58346E;
-}
-
-.auth-screen .primary-button {
-    -fx-background-color: -color-primary;
-    -fx-text-fill: -color-on-primary;
-}
-
-.auth-screen .primary-button:hover {
-    -fx-background-color: -color-primary-hover;
-}
-
-.auth-screen .auth-submit {
+.auth-screen .auth-submit,
+.auth-card > .primary-button {
     -fx-padding: 10 14 10 14;
-    -fx-font-weight: bold;
+    -fx-font-size: 13px;
 }
 
 .auth-screen .password-toggle {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
     -fx-padding: 6 10 6 6;
+    -fx-min-width: 34px;
 }
 
 .auth-screen .password-toggle .ikonli-font-icon {
@@ -991,160 +678,872 @@
     -fx-icon-color: -color-accent;
 }
 
-.auth-screen .link-button {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-text-fill: -color-accent;
-    -fx-font-weight: bold;
-    -fx-padding: 4 6 4 6;
+.auth-divider {
+    -fx-margin: 2 0 2 0;
 }
 
-.auth-screen .link-button:hover {
-    -fx-background-color: transparent;
-    -fx-text-fill: -color-on-primary;
-    -fx-underline: true;
+.auth-dev-section {
+    -fx-padding: 10 12 10 12;
+    -fx-background-color: -p-white-04;
+    -fx-background-radius: 8px;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 8px;
 }
 
-.auth-screen .scroll-bar {
-    -fx-background-color: transparent;
+.auth-dev-caption {
+    -fx-text-fill: -color-text-faint;
+    -fx-font-size: 11px;
 }
 
-.auth-screen .scroll-bar .thumb {
-    -fx-background-color: -color-divider;
-    -fx-background-radius: 4px;
-}
-/* Send icon - White */
 /* =================================
-   SEND + VOICE ICONS
+   6. WELCOME SCREEN
    ================================= */
 
-/* Send button */
-
-.chat-screen .send-icon-button {
-    -fx-background-color: -color-primary;
-    -fx-min-width: 40px;
-    -fx-pref-width: 40px;
-    -fx-max-width: 40px;
-    -fx-min-height: 40px;
-    -fx-pref-height: 40px;
-    -fx-max-height: 40px;
-    -fx-padding: 0;
+.screen-placeholder {
+    -fx-background-color: -color-bg;
     -fx-alignment: CENTER;
-    -fx-background-radius: 9px;
+    -fx-padding: 28;
 }
 
-.chat-screen .send-icon-button .ikonli-font-icon {
-    -fx-icon-color: #FFFFFF;
-    -fx-fill: #FFFFFF;
-    -fx-icon-size: 20px;
+.welcome-container {
+    -fx-max-width: 680px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 24px;
 }
 
-.chat-screen .send-icon-button:hover {
-    -fx-background-color: -color-primary-hover;
+.welcome-hero {
+    -fx-spacing: 12px;
+    -fx-alignment: CENTER_LEFT;
 }
 
-/* Voice button */
-
-.chat-screen .voice-button {
-    -fx-background-color: -color-primary;
-    -fx-min-width: 40px;
-    -fx-pref-width: 40px;
-    -fx-max-width: 40px;
-    -fx-min-height: 40px;
-    -fx-pref-height: 40px;
-    -fx-max-height: 40px;
-    -fx-padding: 0;
-    -fx-alignment: CENTER;
-    -fx-background-radius: 9px;
-}
-
-.chat-screen .voice-button .ikonli-font-icon {
-    -fx-icon-color: #FFFFFF;
-    -fx-fill: #FFFFFF;
-    -fx-icon-size: 21px;
-}
-
-.chat-screen .voice-button:hover {
-    -fx-background-color: -color-primary-hover;
-}
-
-.chat-screen .send-icon-button:pressed,
-.chat-screen .voice-button:pressed {
-    -fx-background-color: -color-primary-strong;
-}
-/* Fix Send Icon Color */
-
-.chat-screen .send-icon-button .graphic .ikonli-font-icon,
-.chat-screen .send-icon-button > .ikonli-font-icon,
-.chat-screen .send-icon-button .ikonli-font-icon {
-    -fx-icon-color: #FFFFFF;
-    -fx-fill: #FFFFFF;
-    -fx-icon-size: 20px;
-}
-
-.chat-screen .send-icon-button {
-    -fx-background-color: -color-primary;
-}
-
-.chat-screen .send-icon-button:hover {
-    -fx-background-color: -color-primary-hover;
-}
-/* =================================
-   ATTACHMENT PREVIEW
-   ================================= */
-
-.chat-screen .attachment-preview {
-    -fx-padding: 10px;
-    -fx-background-color: -color-panel;
-    -fx-background-radius: 10px;
+.welcome-brand-row {
+    -fx-alignment: CENTER_LEFT;
     -fx-spacing: 10px;
 }
 
-/* Document preview */
-
-.chat-screen .document-preview-card {
-    -fx-background-color: -color-surface;
-    -fx-background-radius: 10px;
-    -fx-padding: 12px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 10px;
+.welcome-brand-icon {
+    -fx-pref-width: 36px;
+    -fx-pref-height: 36px;
+    -fx-min-width: 36px;
+    -fx-min-height: 36px;
+    -fx-max-width: 36px;
+    -fx-max-height: 36px;
+    -fx-background-color: -color-primary-soft;
+    -fx-border-color: -color-primary-border;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
+    -fx-alignment: CENTER;
 }
-.chat-screen .document-preview-card .label {
+
+.welcome-brand-icon .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+    -fx-icon-size: 20px;
+}
+
+.welcome-title,
+.hero-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-heading;
+    -fx-line-spacing: 2px;
+}
+
+.welcome-description,
+.hero-subtitle {
+    -fx-font-size: 14px;
+    -fx-text-fill: -color-text-secondary;
+    -fx-line-spacing: 3px;
+}
+
+.welcome-primary-panel {
+    -fx-padding: 22 24 22 24;
+    -fx-spacing: 12px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-background-color: -color-panel;
+    -fx-background-radius: 14px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 14px;
+}
+
+.welcome-panel-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-heading;
+}
+
+.welcome-panel-copy {
+    -fx-font-size: 13px;
+    -fx-text-fill: -color-text-muted;
+}
+
+.welcome-secondary-row {
+    -fx-spacing: 12px;
+}
+
+.welcome-action-card {
+    -fx-background-color: -color-surface;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-text-fill: -color-heading;
+    -fx-padding: 14 16 14 16;
+    -fx-cursor: hand;
+    -fx-content-display: LEFT;
+    -fx-graphic-text-gap: 12px;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.welcome-action-card:hover {
+    -fx-background-color: -color-panel;
+    -fx-border-color: -color-border-strong;
+}
+
+.welcome-action-card:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.welcome-card-icon {
+    -fx-pref-width: 38px;
+    -fx-pref-height: 38px;
+    -fx-min-width: 38px;
+    -fx-min-height: 38px;
+    -fx-max-width: 38px;
+    -fx-max-height: 38px;
+    -fx-background-color: -color-elevated;
+    -fx-background-radius: 8px;
+    -fx-alignment: CENTER;
+}
+
+.welcome-card-icon .ikonli-font-icon {
+    -fx-icon-color: -color-text-secondary;
+    -fx-icon-size: 20px;
+}
+
+.welcome-card-title {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.welcome-card-subtitle {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+}
+
+.availability-badge,
+.preview-badge {
+    -fx-background-color: -color-elevated;
+    -fx-border-color: -color-border;
+    -fx-border-width: 1px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-padding: 2 8 2 8;
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+
+.welcome-footer {
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-text-faint;
+}
+
+/* =================================
+   7. CHAT LAYOUT & HEADER
+   ================================= */
+
+.chat-screen {
+    -fx-background-color: -color-bg;
+}
+
+.connection-bar {
+    -fx-padding: 14 20 12 20;
+    -fx-spacing: 10px;
+    -fx-background-color: -color-surface;
+    -fx-border-color: transparent transparent -color-border-subtle transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.connection-header-row {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 12px;
+}
+
+.status-pill {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 7px;
+    -fx-padding: 4 10 4 10;
+    -fx-background-color: -color-panel;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+}
+
+.status-dot {
+    -fx-pref-width: 8px;
+    -fx-pref-height: 8px;
+    -fx-min-width: 8px;
+    -fx-min-height: 8px;
+    -fx-max-width: 8px;
+    -fx-max-height: 8px;
+    -fx-background-radius: 999px;
+    -fx-background-color: -color-text-faint;
+}
+
+.status-dot.connected {
+    -fx-background-color: -color-success;
+}
+
+.status-dot.connecting {
+    -fx-background-color: -color-warning;
+}
+
+.status-dot.disconnected {
+    -fx-background-color: -color-danger-icon;
+}
+
+.status-pill .muted-label {
+    -fx-font-size: 12px;
+}
+
+.dev-tools-toggle {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 6 4 2;
+    -fx-content-display: LEFT;
+    -fx-graphic-text-gap: 6px;
+}
+
+.dev-tools-toggle:hover {
+    -fx-text-fill: -color-heading;
+    -fx-background-color: transparent;
+}
+
+.dev-tools-toggle .ikonli-font-icon {
+    -fx-icon-color: -color-text-muted;
+    -fx-icon-size: 16px;
+}
+
+.dev-tools-panel {
+    -fx-padding: 10 12 10 12;
+    -fx-spacing: 8px;
+    -fx-background-color: -color-panel;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.dev-tools-panel .button {
+    -fx-padding: 7 12 7 12;
+    -fx-font-size: 12px;
+}
+
+.conversation-panel {
+    -fx-padding: 16;
+    -fx-spacing: 10px;
+    -fx-background-color: -color-surface;
+    -fx-border-color: transparent -color-border-subtle transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.conversation-panel .text-field {
+    -fx-padding: 8 10 8 10;
+}
+
+.conversation-panel .button {
+    -fx-padding: 8 12 8 12;
+    -fx-font-size: 12px;
+}
+
+.conversation-panel .combo-box {
+    -fx-font-size: 12px;
+}
+
+.message-panel {
+    -fx-padding: 0;
+    -fx-spacing: 0px;
+}
+
+.chat-header {
+    -fx-padding: 14 22 12 22;
+    -fx-spacing: 2px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-border-color: transparent transparent -color-border-subtle transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.chat-header-subtitle {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 12px;
+}
+
+.message-workspace {
+    -fx-background-color: -color-bg;
+}
+
+/* =================================
+   8. CONVERSATIONS & MESSAGE BUBBLES
+   ================================= */
+
+.conversation-list .list-cell {
+    -fx-padding: 4 6 4 6;
+    -fx-background-color: transparent;
+}
+
+.conversation-cell {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 11px;
+    -fx-padding: 8 10 8 10;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-border-color: transparent;
+    -fx-border-width: 1px;
+}
+
+.conversation-list .list-cell:hover .conversation-cell {
+    -fx-background-color: -p-white-04;
+}
+
+.conversation-list .list-cell:selected .conversation-cell {
+    -fx-background-color: -color-primary-soft;
+    -fx-border-color: -color-primary-border;
+}
+
+.conversation-body {
+    -fx-spacing: 3px;
+}
+
+.conversation-top-row {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 8px;
+}
+
+.conversation-name {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.conversation-meta {
+    -fx-text-fill: -color-text-faint;
+    -fx-font-size: 11px;
+}
+
+.conversation-preview {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 12px;
+}
+
+.conversation-list .list-cell:selected .conversation-name {
+    -fx-text-fill: -color-accent-strong;
+}
+
+.message-list,
+.message-list .list-cell,
+.message-list .list-cell:hover,
+.message-list .list-cell:selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.message-list .list-cell {
+    -fx-padding: 3 14 3 14;
+}
+
+.message-row {
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 2 0 2 0;
+}
+
+.message-row.own-row {
+    -fx-alignment: CENTER_RIGHT;
+}
+
+.message-bubble {
+    -fx-padding: 9 13 8 13;
+    -fx-spacing: 4px;
+    -fx-max-width: 560px;
+}
+
+.own-message {
+    -fx-background-color: -bubble-own-bg;
+    -fx-background-radius: 14px 14px 4px 14px;
+}
+
+.received-message {
+    -fx-background-color: -bubble-received-bg;
+    -fx-background-radius: 14px 14px 14px 4px;
+    -fx-border-color: -bubble-received-border;
+    -fx-border-radius: 14px 14px 14px 4px;
+    -fx-border-width: 1px;
+}
+
+.message-meta-row {
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 6px;
+}
+
+.message-author {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.own-message .message-author {
+    -fx-text-fill: -bubble-own-meta;
+}
+
+.message-status-read {
+    -fx-icon-color: -bubble-own-meta;
+    -fx-icon-size: 13px;
+}
+
+.message-content {
+    -fx-text-fill: -color-text;
+    -fx-font-size: 14px;
+}
+
+.message-text-area,
+.message-text-area .content,
+.message-text-area .scroll-pane,
+.message-text-area .viewport {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+.message-text-area {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 14px;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+    -fx-effect: none;
+}
+
+.own-message .message-text-area {
+    -fx-text-fill: -bubble-own-text;
+}
+
+.scroll-bottom-button {
+    -fx-background-color: -color-panel;
+    -fx-text-fill: -color-accent-strong;
+    -fx-background-radius: 999px;
+    -fx-border-color: -color-primary-border;
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+    -fx-padding: 7 14 7 14;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, -p-black-55, 10, 0.2, 0, 3);
+}
+
+.scroll-bottom-button:hover {
+    -fx-background-color: -color-hover;
+}
+
+/* =================================
+   9. COMPOSER & MEDIA PREVIEW
+   ================================= */
+
+.composer-bar {
+    -fx-padding: 12 20 14 20;
+    -fx-spacing: 10px;
+    -fx-alignment: BOTTOM_RIGHT;
+    -fx-background-color: -color-surface;
+    -fx-border-color: -color-border-subtle transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.composer-bar .text-area {
+    -fx-font-size: 14px;
+}
+
+.composer-bar .text-area .content {
+    -fx-padding: 6 4 6 4;
+}
+
+.attach-button {
+    -fx-background-color: transparent;
+    -fx-border-color: -color-border;
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-max-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-max-height: 40px;
+    -fx-padding: 0;
+    -fx-content-display: graphic-only;
+    -fx-alignment: CENTER;
+}
+
+.attach-button > .label {
+    -fx-padding: 0;
+    -fx-alignment: CENTER;
+}
+
+.attach-button > .arrow-button {
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+    -fx-padding: 0;
+    -fx-opacity: 0;
+}
+
+.attach-button .ikonli-font-icon {
+    -fx-icon-color: -color-text-secondary;
+    -fx-icon-size: 22px;
+}
+
+.attach-button:hover {
+    -fx-background-color: -color-hover;
+    -fx-border-color: -color-border-strong;
+}
+
+.attach-button:hover .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+}
+
+.attach-button:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.send-icon-button {
+    -fx-background-color: -button-primary-bg;
+    -fx-border-color: transparent;
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-max-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-max-height: 40px;
+    -fx-padding: 0;
+    -fx-alignment: CENTER;
+}
+
+.send-icon-button .ikonli-font-icon {
+    -fx-icon-color: -button-primary-text;
+    -fx-icon-size: 19px;
+}
+
+.send-icon-button:hover {
+    -fx-background-color: -button-primary-bg-hover;
+}
+
+.send-icon-button:pressed {
+    -fx-background-color: -button-primary-bg-pressed;
+}
+
+.send-icon-button:focused {
+    -fx-border-color: -color-focus-ring;
+    -fx-effect: none;
+}
+
+.voice-button {
+    -fx-background-color: transparent;
+    -fx-border-color: -color-border-subtle;
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-max-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-max-height: 40px;
+    -fx-padding: 0;
+    -fx-alignment: CENTER;
+}
+
+.voice-button .ikonli-font-icon {
+    -fx-icon-color: -color-text-faint;
+    -fx-icon-size: 19px;
+}
+
+.attachment-preview {
+    -fx-padding: 10 20 10 20;
+    -fx-background-color: -color-panel;
+    -fx-border-color: -color-border-subtle transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-spacing: 12px;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.attachment-preview-meta {
+    -fx-spacing: 4px;
+}
+
+.preview-hint {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 12px;
+}
+
+.document-preview-card {
+    -fx-background-color: -color-elevated;
+    -fx-background-radius: 8px;
+    -fx-padding: 8 12 8 12;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 8px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-spacing: 10px;
+}
+
+.document-preview-card .label {
     -fx-text-fill: -color-text;
     -fx-font-size: 12px;
 }
 
-/* Document icon */
-.chat-screen .document-preview-card .ikonli-font-icon {
-    -fx-icon-color: white;
+.document-preview-card .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
 }
 
-/* Remove attachment button */
-.chat-screen .preview-remove-button {
-    -fx-background-color: #8B5CF6;
-    -fx-text-fill: white;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
-    -fx-background-radius: 50%;
+.preview-remove-button {
+    -fx-background-color: -color-hover;
+    -fx-border-color: -color-border;
+    -fx-border-width: 1px;
+    -fx-padding: 0;
+    -fx-min-width: 26px;
+    -fx-min-height: 26px;
+    -fx-max-width: 26px;
+    -fx-max-height: 26px;
+    -fx-alignment: CENTER;
+}
+
+.preview-remove-button .ikonli-font-icon {
+    -fx-icon-color: -color-text-secondary;
+    -fx-icon-size: 14px;
+}
+
+.preview-remove-button:hover {
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+}
+
+.preview-remove-button:hover .ikonli-font-icon {
+    -fx-icon-color: -color-danger;
+}
+
+.media-preview-frame {
+    -fx-background-color: -color-bg;
+    -fx-background-radius: 8px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 8px;
+    -fx-padding: 4;
+}
+
+.video-play-button {
+    -fx-background-color: -p-black-55;
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 20px;
+    -fx-background-radius: 999px;
+    -fx-min-width: 46px;
+    -fx-min-height: 46px;
+    -fx-cursor: hand;
+}
+
+/* =================================
+   10. FEEDBACK BANNERS
+   ================================= */
+
+.feedback-banner {
+    -fx-padding: 10 16 10 16;
+    -fx-spacing: 10px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-background-color: -color-info-bg;
+    -fx-border-color: -color-info-border;
+    -fx-border-width: 1px;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
+}
+
+.chat-screen > .bottom .feedback-banner {
+    -fx-border-width: 1px 0 0 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-padding: 10 20 10 20;
+}
+
+.feedback-banner .ikonli-font-icon {
+    -fx-icon-size: 17px;
+}
+
+.feedback-label {
+    -fx-text-fill: -color-info;
+    -fx-font-size: 13px;
+}
+
+.feedback-banner.info {
+    -fx-background-color: -color-info-bg;
+    -fx-border-color: -color-info-border;
+}
+
+.feedback-banner.info .ikonli-font-icon {
+    -fx-icon-color: -color-info;
+}
+
+.feedback-banner.info .feedback-label {
+    -fx-text-fill: -color-info;
+}
+
+.feedback-banner.success {
+    -fx-background-color: -color-success-bg;
+    -fx-border-color: -color-success-border;
+}
+
+.feedback-banner.success .ikonli-font-icon {
+    -fx-icon-color: -color-success;
+}
+
+.feedback-banner.success .feedback-label {
+    -fx-text-fill: -color-success;
+}
+
+.feedback-banner.error {
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+}
+
+.feedback-banner.error .ikonli-font-icon {
+    -fx-icon-color: -color-danger-icon;
+}
+
+.feedback-banner.error .feedback-label {
+    -fx-text-fill: -color-danger;
+}
+
+.banner-dismiss-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 4;
     -fx-min-width: 28px;
     -fx-min-height: 28px;
-    -fx-max-width: 28px;
-    -fx-max-height: 28px;
-    -fx-padding: 0;
-    -fx-cursor: hand;
+    -fx-alignment: CENTER;
 }
 
-.chat-screen .preview-remove-button:hover {
-    -fx-background-color: #A78BFA;
+.banner-dismiss-button .ikonli-font-icon {
+    -fx-icon-color: -color-text-secondary;
 }
-/* Video play button */
 
-.chat-screen .video-play-button {
-    -fx-background-color: rgba(0, 0, 0, 0.75);
-    -fx-text-fill: white;
-    -fx-font-size: 22px;
-    -fx-background-radius: 50%;
-    -fx-min-width: 48px;
-    -fx-min-height: 48px;
-    -fx-cursor: hand;
+.banner-dismiss-button:hover {
+    -fx-background-color: -p-white-08;
+}
+
+.banner-dismiss-button:hover .ikonli-font-icon {
+    -fx-icon-color: -color-heading;
+}
+
+/* =================================
+   11. PROFILE SCREEN
+   ================================= */
+
+.screen-scroll-content {
+    -fx-padding: 24;
+    -fx-alignment: CENTER;
+}
+
+.profile-card {
+    -fx-alignment: TOP_CENTER;
+    -fx-spacing: 16px;
+    -fx-padding: 28 32 26 32;
+    -fx-background-color: -color-panel;
+    -fx-background-radius: 18px;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 18px;
+    -fx-min-width: 340px;
+    -fx-max-width: 440px;
+}
+
+.profile-header {
+    -fx-alignment: CENTER;
+    -fx-spacing: 6px;
+}
+
+.profile-avatar {
+    -fx-margin: 0 0 6 0;
+}
+
+.profile-avatar .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+    -fx-icon-size: 40px;
+}
+
+.profile-name {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.profile-username {
+    -fx-text-fill: -color-accent;
+    -fx-font-size: 13px;
+}
+
+.profile-form {
+    -fx-spacing: 12px;
+    -fx-max-width: 360px;
+}
+
+.profile-actions {
+    -fx-spacing: 10px;
+    -fx-max-width: 360px;
+}
+
+.profile-actions .button-primary {
+    -fx-padding: 10 16 10 16;
+}
+
+.profile-actions .button-secondary {
+    -fx-padding: 9 16 9 16;
+}
+
+/* =================================
+   12. EMPTY STATES (GROUPS / CALLS)
+   ================================= */
+
+.empty-state-card {
+    -fx-alignment: CENTER;
+    -fx-spacing: 12px;
+    -fx-padding: 36 44 32 44;
+    -fx-background-color: -color-panel;
+    -fx-background-radius: 18px;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 18px;
+    -fx-max-width: 480px;
+}
+
+.empty-state-icon {
+    -fx-pref-width: 68px;
+    -fx-pref-height: 68px;
+    -fx-min-width: 68px;
+    -fx-min-height: 68px;
+    -fx-max-width: 68px;
+    -fx-max-height: 68px;
+    -fx-background-color: -color-primary-soft;
+    -fx-border-color: -color-primary-border;
+    -fx-border-width: 1px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-alignment: CENTER;
+    -fx-margin: 0 0 6 0;
+}
+
+.empty-state-icon .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+    -fx-icon-size: 30px;
+}
+
+.empty-state-title {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 19px;
+    -fx-font-weight: bold;
+}
+
+.empty-state-description {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 13px;
+    -fx-wrap-text: true;
+    -fx-text-alignment: CENTER;
+    -fx-max-width: 360px;
+    -fx-line-spacing: 2px;
 }

@@ -1,8 +1,10 @@
 package com.whatsapp.controller;
 
 import com.whatsapp.model.User;
+import com.whatsapp.ui.FeedbackBanner;
 import com.whatsapp.ui.auth.AuthService;
 import com.whatsapp.ui.auth.SocketAuthService;
+import com.whatsapp.util.PhoneValidator;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -21,7 +23,6 @@ import java.util.regex.Pattern;
 public class SignupController {
 
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{3,50}$");
-    private static final Pattern PHONE_PATTERN = Pattern.compile("^\\+?[0-9]{8,15}$");
 
     @FXML private ScrollPane scrollPane;
     @FXML private VBox scrollContent;
@@ -127,8 +128,8 @@ public class SignupController {
             setFieldError(usernameField, usernameError, "Use 3–50 letters, numbers, or underscores (no spaces).");
             if (firstInvalid == null) firstInvalid = usernameField;
         }
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-            setFieldError(phoneField, phoneError, "Enter a valid phone number with country code (8–15 digits, optional +).");
+        if (!PhoneValidator.isValid(phone)) {
+            setFieldError(phoneField, phoneError, PhoneValidator.PHONE_ERROR_MESSAGE);
             if (firstInvalid == null) firstInvalid = phoneField;
         }
         if (password.length() < 8 || password.length() > 72) {
@@ -186,11 +187,9 @@ public class SignupController {
     }
 
     private void showBanner(String message, boolean positive) {
-        authBanner.getStyleClass().setAll("feedback-banner", "auth-banner", positive ? "info" : "error");
-        authBannerIcon.setIconLiteral(positive ? "mdi2i-information-outline" : "mdi2a-alert-circle-outline");
-        authBannerLabel.setText(message);
-        authBanner.setVisible(true);
-        authBanner.setManaged(true);
+        FeedbackBanner.show(authBanner, authBannerIcon, authBannerLabel,
+                positive ? FeedbackBanner.Type.INFO : FeedbackBanner.Type.ERROR,
+                message, "auth-banner");
     }
 
     private String rootMessage(Throwable error) {
