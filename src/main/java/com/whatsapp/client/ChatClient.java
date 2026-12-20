@@ -187,6 +187,21 @@ public class ChatClient implements AutoCloseable {
                 "phoneNumber", Objects.requireNonNull(phoneNumber),
                 "password", Objects.requireNonNull(password)), User.class);
     }
+    public CompletableFuture<User> updateProfile(
+            String fullName,
+            String username,
+            String phoneNumber) {
+
+        return request(
+                "UPDATE_PROFILE",
+                Map.of(
+                        "fullName", Objects.requireNonNull(fullName),
+                        "username", Objects.requireNonNull(username),
+                        "phoneNumber", Objects.requireNonNull(phoneNumber)
+                ),
+                User.class
+        );
+    }
     public CompletableFuture<Void> logout() { return request("LOGOUT", Map.of(), Void.class); }
     public CompletableFuture<User> selectUser(long userId) { return request("SELECT_USER", Map.of("userId", userId), User.class); }
     public CompletableFuture<List<User>> listContacts() { return request("LIST_CONTACTS", Map.of(), USERS); }
