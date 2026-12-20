@@ -1,73 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import java.lang.String?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-           fx:controller="com.whatsapp.controller.LoginController"
-           stylesheets="@../styles/app.css"
-           alignment="CENTER" styleClass="auth-screen">
-    <VBox styleClass="auth-card" alignment="TOP_CENTER" maxHeight="-Infinity">
-        <VBox alignment="CENTER" spacing="10" styleClass="auth-header">
-            <StackPane styleClass="auth-logo">
-                <FontIcon iconLiteral="mdi2w-whatsapp" iconSize="34"/>
-            </StackPane>
-            <Label text="Welcome back" styleClass="auth-title"/>
-            <Label text="Sign in to continue to WhatsApp Desktop"
-                   styleClass="auth-subtitle" wrapText="true" textAlignment="CENTER"/>
+<ScrollPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="scrollPane" fx:controller="com.whatsapp.controller.LoginController"
+            stylesheets="@../styles/app.css"
+            fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+            styleClass="auth-screen">
+    <VBox fx:id="scrollContent" alignment="CENTER" styleClass="auth-scroll-content">
+        <VBox styleClass="auth-card" alignment="TOP_CENTER" maxHeight="-Infinity">
+            <VBox alignment="CENTER" spacing="8" styleClass="auth-header">
+                <StackPane styleClass="auth-logo">
+                    <FontIcon iconLiteral="mdi2w-whatsapp" iconSize="30"/>
+                </StackPane>
+                <Label text="Welcome back" styleClass="auth-title"/>
+                <Label text="Sign in to continue to WhatsApp Desktop"
+                       styleClass="auth-subtitle" wrapText="true" textAlignment="CENTER"/>
+            </VBox>
+
+            <HBox fx:id="authBanner" spacing="10" alignment="CENTER_LEFT"
+                  visible="false" managed="false" accessibleText="Sign-in status">
+                <styleClass>
+                    <String fx:value="feedback-banner"/>
+                    <String fx:value="auth-banner"/>
+                </styleClass>
+                <FontIcon fx:id="authBannerIcon" iconLiteral="mdi2i-information-outline"/>
+                <Label fx:id="authBannerLabel" wrapText="true" maxWidth="Infinity"
+                       styleClass="feedback-label" HBox.hgrow="ALWAYS"/>
+            </HBox>
+
+            <VBox spacing="6">
+                <Label text="Username or phone number" styleClass="field-label" labelFor="$identifierField"/>
+                <TextField fx:id="identifierField" promptText="e.g. username or +212600000001"
+                           accessibleText="Username or phone number" onAction="#submit" maxWidth="Infinity"/>
+                <Label fx:id="identifierError" styleClass="field-error" wrapText="true"
+                       visible="false" managed="false"/>
+            </VBox>
+
+            <VBox spacing="6">
+                <Label text="Password" styleClass="field-label" labelFor="$passwordField"/>
+                <StackPane>
+                    <TextField fx:id="visiblePasswordField" promptText="Enter your password"
+                               accessibleText="Password (visible)" visible="false" managed="false"/>
+                    <PasswordField fx:id="passwordField" promptText="Enter your password"
+                                   accessibleText="Password" onAction="#submit"/>
+                    <Button fx:id="togglePasswordButton" onAction="#togglePassword"
+                            styleClass="password-toggle" StackPane.alignment="CENTER_RIGHT"
+                            accessibleText="Show password">
+                        <graphic>
+                            <FontIcon fx:id="togglePasswordIcon" iconLiteral="mdi2e-eye-outline" iconSize="18"/>
+                        </graphic>
+                    </Button>
+                </StackPane>
+                <Label fx:id="passwordError" styleClass="field-error" wrapText="true"
+                       visible="false" managed="false"/>
+            </VBox>
+
+            <Button fx:id="submitButton" text="Sign in" onAction="#submit"
+                    styleClass="primary-button" maxWidth="Infinity"/>
+
+            <HBox alignment="CENTER" spacing="6">
+                <Label text="Don't have an account?" styleClass="muted-label"/>
+                <Button fx:id="signupLinkButton" text="Create an account" onAction="#showSignup"
+                        styleClass="link-button"/>
+            </HBox>
+
+            <Separator/>
+
+            <VBox spacing="6" styleClass="auth-dev-section">
+                <Label text="DEVELOPMENT ACCESS" styleClass="auth-dev-caption"/>
+                <Button fx:id="devModeButton" text="Continue as existing user (dev)" onAction="#continueAsDev"
+                        styleClass="button-ghost" maxWidth="Infinity"/>
+            </VBox>
         </VBox>
-
-        <HBox fx:id="authBanner" spacing="10" alignment="CENTER_LEFT"
-              styleClass="feedback-banner auth-banner" visible="false" managed="false">
-            <FontIcon fx:id="authBannerIcon" iconLiteral="mdi2a-alert-circle-outline"/>
-            <Label fx:id="authBannerLabel" wrapText="true" maxWidth="Infinity"
-                   styleClass="feedback-label" HBox.hgrow="ALWAYS"/>
-        </HBox>
-
-        <VBox spacing="6">
-            <Label text="Username or phone number" styleClass="field-label" labelFor="$identifierField"/>
-            <TextField fx:id="identifierField" promptText="e.g. username or +212600000001"
-                       accessibleText="Username or phone number" onAction="#submit" maxWidth="Infinity"/>
-            <Label fx:id="identifierError" styleClass="field-error" wrapText="true"
-                   visible="false" managed="false"/>
-        </VBox>
-
-        <VBox spacing="6">
-            <Label text="Password" styleClass="field-label" labelFor="$passwordField"/>
-            <StackPane>
-                <TextField fx:id="visiblePasswordField" promptText="Enter your password"
-                           accessibleText="Password (visible)" visible="false" managed="false"/>
-                <PasswordField fx:id="passwordField" promptText="Enter your password"
-                               accessibleText="Password" onAction="#submit"/>
-                <Button fx:id="togglePasswordButton" onAction="#togglePassword"
-                        styleClass="password-toggle" StackPane.alignment="CENTER_RIGHT"
-                        accessibleText="Show password">
-                    <graphic>
-                        <FontIcon fx:id="togglePasswordIcon" iconLiteral="mdi2e-eye-outline" iconSize="18"/>
-                    </graphic>
-                </Button>
-            </StackPane>
-            <Label fx:id="passwordError" styleClass="field-error" wrapText="true"
-                   visible="false" managed="false"/>
-        </VBox>
-
-        <Button fx:id="submitButton" text="Sign in" onAction="#submit"
-                styleClass="primary-button auth-submit" maxWidth="Infinity"/>
-
-        <HBox alignment="CENTER" spacing="12" styleClass="auth-divider">
-            <Separator HBox.hgrow="ALWAYS"/>
-            <Label text="or" styleClass="muted-label"/>
-            <Separator HBox.hgrow="ALWAYS"/>
-        </HBox>
-
-        <Button fx:id="devModeButton" text="Continue as existing user (dev)" onAction="#continueAsDev"
-                styleClass="auth-submit" maxWidth="Infinity"/>
-
-        <HBox alignment="CENTER" spacing="6">
-            <Label text="Don't have an account?" styleClass="muted-label"/>
-            <Button fx:id="signupLinkButton" text="Create an account" onAction="#showSignup"
-                    styleClass="link-button"/>
-        </HBox>
     </VBox>
-</StackPane>
+</ScrollPane>

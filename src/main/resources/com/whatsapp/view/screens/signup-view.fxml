@@ -1,102 +1,86 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import java.lang.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import org.kordamp.ikonli.javafx.FontIcon?>
+<?import org.kordamp.ikonli.javafx.*?>
 
-<ScrollPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-            fx:id="scrollPane" fx:controller="com.whatsapp.controller.SignupController"
-            stylesheets="@../styles/app.css"
-            fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
-            styleClass="auth-screen">
+<ScrollPane fx:id="scrollPane" fitToWidth="true" hbarPolicy="NEVER" styleClass="auth-screen" stylesheets="@../styles/app.css" vbarPolicy="AS_NEEDED" xmlns="http://javafx.com/javafx/17.0.2-ea" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.whatsapp.controller.SignupController">
     <VBox fx:id="scrollContent" alignment="CENTER" styleClass="auth-scroll-content">
-        <VBox styleClass="auth-card" alignment="TOP_CENTER" maxHeight="-Infinity">
+        <VBox alignment="TOP_CENTER" maxHeight="-Infinity" styleClass="auth-card">
             <VBox alignment="CENTER" spacing="8" styleClass="auth-header">
                 <StackPane styleClass="auth-logo">
-                    <FontIcon iconLiteral="mdi2w-whatsapp" iconSize="32"/>
+                    <FontIcon iconLiteral="mdi2w-whatsapp" iconSize="32" />
                 </StackPane>
-                <Label text="Create your account" styleClass="auth-title"/>
-                <Label text="Register to start chatting on WhatsApp Desktop"
-                       styleClass="auth-subtitle" wrapText="true" textAlignment="CENTER"/>
+                <Label styleClass="auth-title" text="Create your account" />
+                <Label styleClass="auth-subtitle" text="Register to start chatting on WhatsApp Desktop" textAlignment="CENTER" wrapText="true" />
             </VBox>
 
-            <HBox fx:id="authBanner" spacing="10" alignment="CENTER_LEFT"
-                  styleClass="feedback-banner auth-banner" visible="false" managed="false">
-                <FontIcon fx:id="authBannerIcon" iconLiteral="mdi2a-alert-circle-outline"/>
-                <Label fx:id="authBannerLabel" wrapText="true" maxWidth="Infinity"
-                       styleClass="feedback-label" HBox.hgrow="ALWAYS"/>
+            <HBox fx:id="authBanner" accessibleText="Registration status" alignment="CENTER_LEFT" managed="false" spacing="10" visible="false">
+                <styleClass>
+                    <String fx:value="feedback-banner" />
+                    <String fx:value="auth-banner" />
+                </styleClass>
+                <FontIcon fx:id="authBannerIcon" iconLiteral="mdi2i-information-outline" />
+                <Label fx:id="authBannerLabel" maxWidth="Infinity" styleClass="feedback-label" wrapText="true" HBox.hgrow="ALWAYS" />
             </HBox>
 
             <HBox spacing="12">
                 <VBox spacing="6" HBox.hgrow="ALWAYS">
-                    <Label text="Full name" styleClass="field-label" labelFor="$fullNameField"/>
-                    <TextField fx:id="fullNameField" promptText="Your full name"
-                               accessibleText="Full name" maxWidth="Infinity"/>
-                    <Label fx:id="fullNameError" styleClass="field-error" wrapText="true"
-                           visible="false" managed="false"/>
+                    <Label styleClass="field-label" text="Full name" />
+                    <TextField fx:id="fullNameField" accessibleText="Full name" maxWidth="Infinity" promptText="Your full name" />
+                    <Label fx:id="fullNameError" managed="false" styleClass="field-error" visible="false" wrapText="true" />
                 </VBox>
                 <VBox spacing="6" HBox.hgrow="ALWAYS">
-                    <Label text="Username" styleClass="field-label" labelFor="$usernameField"/>
-                    <TextField fx:id="usernameField" promptText="e.g. ferdaous"
-                               accessibleText="Username" maxWidth="Infinity"/>
-                    <Label fx:id="usernameError" styleClass="field-error" wrapText="true"
-                           visible="false" managed="false"/>
+                    <Label styleClass="field-label" text="Username" />
+                    <TextField fx:id="usernameField" accessibleText="Username" maxWidth="Infinity" promptText="e.g. ferdaous" />
+                    <Label fx:id="usernameError" managed="false" styleClass="field-error" visible="false" wrapText="true" />
                 </VBox>
             </HBox>
 
             <VBox spacing="6">
-                <Label text="Phone number" styleClass="field-label" labelFor="$phoneField"/>
-                <TextField fx:id="phoneField" promptText="e.g. +212600000001"
-                           accessibleText="Phone number with country code" onAction="#submit" maxWidth="Infinity"/>
-                <Label fx:id="phoneError" styleClass="field-error" wrapText="true"
-                       visible="false" managed="false"/>
+                <HBox alignment="CENTER_LEFT" spacing="8">
+                    <Label styleClass="field-label" text="Phone number" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label styleClass="field-hint" />
+                </HBox>
+                <TextField fx:id="phoneField" accessibleText="Phone number with country code" maxWidth="Infinity" onAction="#submit" promptText="e.g. +212600000001" />
+                <Label fx:id="phoneError" managed="false" styleClass="field-error" visible="false" wrapText="true" />
             </VBox>
 
             <VBox spacing="6">
-                <Label text="Password" styleClass="field-label" labelFor="$passwordField"/>
+                <Label styleClass="field-label" text="Password" />
                 <StackPane>
-                    <TextField fx:id="visiblePasswordField" promptText="At least 8 characters"
-                               accessibleText="Password (visible)" visible="false" managed="false"/>
-                    <PasswordField fx:id="passwordField" promptText="At least 8 characters"
-                                   accessibleText="Password" onAction="#submit"/>
-                    <Button fx:id="togglePasswordButton" onAction="#togglePassword"
-                            styleClass="password-toggle" StackPane.alignment="CENTER_RIGHT"
-                            accessibleText="Show password">
+                    <TextField fx:id="visiblePasswordField" accessibleText="Password (visible)" managed="false" promptText="At least 8 characters" visible="false" />
+                    <PasswordField fx:id="passwordField" accessibleText="Password" onAction="#submit" promptText="At least 8 characters" />
+                    <Button fx:id="togglePasswordButton" accessibleText="Show password" onAction="#togglePassword" styleClass="password-toggle" StackPane.alignment="CENTER_RIGHT">
                         <graphic>
-                            <FontIcon fx:id="togglePasswordIcon" iconLiteral="mdi2e-eye-outline" iconSize="18"/>
+                            <FontIcon fx:id="togglePasswordIcon" iconLiteral="mdi2e-eye-outline" iconSize="18" />
                         </graphic>
                     </Button>
                 </StackPane>
-                <Label fx:id="passwordError" styleClass="field-error" wrapText="true"
-                       visible="false" managed="false"/>
+                <Label fx:id="passwordError" managed="false" styleClass="field-error" visible="false" wrapText="true" />
             </VBox>
 
             <VBox spacing="6">
-                <Label text="Confirm password" styleClass="field-label" labelFor="$confirmPasswordField"/>
+                <Label styleClass="field-label" text="Confirm password" />
                 <StackPane>
-                    <TextField fx:id="visibleConfirmField" promptText="Re-enter your password"
-                               accessibleText="Confirm password (visible)" visible="false" managed="false"/>
-                    <PasswordField fx:id="confirmPasswordField" promptText="Re-enter your password"
-                                   accessibleText="Confirm password" onAction="#submit"/>
-                    <Button fx:id="toggleConfirmButton" onAction="#toggleConfirmPassword"
-                            styleClass="password-toggle" StackPane.alignment="CENTER_RIGHT"
-                            accessibleText="Show confirm password">
+                    <TextField fx:id="visibleConfirmField" accessibleText="Confirm password (visible)" managed="false" promptText="Re-enter your password" visible="false" />
+                    <PasswordField fx:id="confirmPasswordField" accessibleText="Confirm password" onAction="#submit" promptText="Re-enter your password" />
+                    <Button fx:id="toggleConfirmButton" accessibleText="Show confirm password" onAction="#toggleConfirmPassword" styleClass="password-toggle" StackPane.alignment="CENTER_RIGHT">
                         <graphic>
-                            <FontIcon fx:id="toggleConfirmIcon" iconLiteral="mdi2e-eye-outline" iconSize="18"/>
+                            <FontIcon fx:id="toggleConfirmIcon" iconLiteral="mdi2e-eye-outline" iconSize="18" />
                         </graphic>
                     </Button>
                 </StackPane>
-                <Label fx:id="confirmPasswordError" styleClass="field-error" wrapText="true"
-                       visible="false" managed="false"/>
+                <Label fx:id="confirmPasswordError" managed="false" styleClass="field-error" visible="false" wrapText="true" />
             </VBox>
 
-            <Button fx:id="submitButton" text="Create account" onAction="#submit"
-                    styleClass="primary-button auth-submit" maxWidth="Infinity"/>
+            <Button fx:id="submitButton" maxWidth="Infinity" onAction="#submit" styleClass="primary-button" text="Create account" />
 
             <HBox alignment="CENTER" spacing="6">
-                <Label text="Already have an account?" styleClass="muted-label"/>
-                <Button fx:id="loginLinkButton" text="Sign in" onAction="#showLogin"
-                        styleClass="link-button"/>
+                <Label styleClass="muted-label" text="Already have an account?" />
+                <Button fx:id="loginLinkButton" onAction="#showLogin" styleClass="link-button" text="Sign in" />
             </HBox>
         </VBox>
     </VBox>

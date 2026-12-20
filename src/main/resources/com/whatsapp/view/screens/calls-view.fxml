@@ -1,21 +1,313 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import dev.onvoid.webrtc.client.javafx.VideoView?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      xmlns:fx="http://javafx.com/fxml/1"
-      stylesheets="@../styles/app.css"
-      alignment="CENTER"
-      styleClass="screen-placeholder">
-    <VBox styleClass="empty-state-card">
-        <StackPane styleClass="empty-state-icon">
-            <FontIcon iconLiteral="mdi2p-phone-outline"/>
+<!--
+    Écran Appels : deux couches commutées par CallsController selon CallState.
+      1. lobbyLayer : liste des contacts (état IDLE)
+      2. callLayer  : scène d'appel (sonnerie, audio, vidéo, cartes de fin)
+    Les icônes des boutons de la scène d'appel sont posées par le contrôleur.
+-->
+<StackPane xmlns="http://javafx.com/javafx/21"
+           xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="com.whatsapp.controller.CallsController"
+           stylesheets="@../styles/app.css"
+           styleClass="calls-screen">
+
+    <!-- ===================================================== -->
+    <!-- COUCHE 1 : HALL                                       -->
+    <!-- ===================================================== -->
+    <BorderPane fx:id="lobbyLayer" styleClass="calls-lobby">
+
+        <top>
+            <HBox spacing="12" alignment="CENTER_LEFT" styleClass="calls-header">
+
+                <VBox spacing="2">
+                    <Label text="Appels" styleClass="screen-title"/>
+                    <Label fx:id="signedInUserLabel"
+                           text="Compte : non sélectionné"
+                           styleClass="muted-label"/>
+                </VBox>
+
+                <Region HBox.hgrow="ALWAYS"/>
+
+                <HBox styleClass="status-pill">
+                    <Region fx:id="serverStatusDot" styleClass="status-dot"/>
+                    <Label fx:id="serverStatusLabel"
+                           text="Déconnecté"
+                           styleClass="muted-label"/>
+                </HBox>
+
+                <Button fx:id="refreshUsersButton"
+                        onAction="#refreshUsers"
+                        styleClass="icon-button"
+                        accessibleText="Actualiser les contacts">
+                    <tooltip>
+                        <Tooltip text="Actualiser les contacts"/>
+                    </tooltip>
+                </Button>
+            </HBox>
+        </top>
+
+        <center>
+            <VBox spacing="12" styleClass="calls-lobby-body">
+
+                <HBox fx:id="lobbyBanner"
+                      styleClass="feedback-banner"
+                      visible="false"
+                      managed="false">
+                    <FontIcon fx:id="lobbyBannerIcon"/>
+                    <Label fx:id="lobbyBannerLabel"
+                           wrapText="true"
+                           styleClass="feedback-label"/>
+                </HBox>
+
+                <Label text="Contacts" styleClass="field-label"/>
+
+                <StackPane VBox.vgrow="ALWAYS">
+                    <ListView fx:id="contactList" styleClass="call-contact-list"/>
+
+                    <VBox fx:id="emptyContactsBox"
+                          alignment="CENTER"
+                          spacing="10"
+                          mouseTransparent="true"
+                          visible="false">
+                        <StackPane styleClass="empty-state-icon">
+                            <FontIcon iconLiteral="mdi2p-phone-outline"/>
+                        </StackPane>
+                        <Label fx:id="emptyContactsTitle"
+                               text="Aucun contact disponible"
+                               styleClass="empty-state-title"/>
+                        <Label fx:id="emptyContactsLabel"
+                               text=""
+                               styleClass="empty-state-description"/>
+                    </VBox>
+                </StackPane>
+            </VBox>
+        </center>
+    </BorderPane>
+
+    <!-- ===================================================== -->
+    <!-- COUCHE 2 : SCÈNE D'APPEL                              -->
+    <!-- ===================================================== -->
+    <StackPane fx:id="callLayer"
+               styleClass="call-stage"
+               visible="false"
+               managed="false">
+
+        <!-- Vidéo distante (appel vidéo, une fois le média démarré) -->
+        <StackPane fx:id="remoteVideoPane"
+                   styleClass="call-video-pane"
+                   visible="false">
+            <VideoView fx:id="remoteVideoView"
+                       maxWidth="Infinity"
+                       maxHeight="Infinity"/>
         </StackPane>
-        <Label text="No recent calls" styleClass="empty-state-title"/>
-        <Label text="Your audio and video call history will appear here once calling is available."
-               styleClass="empty-state-description"/>
-    </VBox>
-</VBox>
+
+        <!-- Identité du correspondant (sonnerie, audio, vidéo sans image) -->
+        <VBox fx:id="identityBox"
+              alignment="CENTER"
+              spacing="10"
+              styleClass="call-identity"
+              pickOnBounds="false">
+
+            <Label fx:id="callTypeLabel"
+                   text="APPEL AUDIO"
+                   styleClass="call-type-label"/>
+
+            <StackPane styleClass="call-avatar-stack">
+                <Region fx:id="haloOuter" styleClass="call-halo" mouseTransparent="true"/>
+                <Region fx:id="haloInner" styleClass="call-halo" mouseTransparent="true"/>
+                <StackPane fx:id="avatarHolder"/>
+            </StackPane>
+
+            <Label fx:id="peerNameLabel" styleClass="call-peer-name"/>
+            <Label fx:id="peerUsernameLabel" styleClass="call-peer-username"/>
+
+            <HBox fx:id="callStatusPill"
+                  alignment="CENTER"
+                  spacing="8"
+                  styleClass="call-status-pill"
+                  maxWidth="-Infinity">
+                <Region fx:id="callStatusDot" styleClass="status-dot"/>
+                <Label fx:id="callStatusLabel" styleClass="call-status-text"/>
+            </HBox>
+
+            <Label fx:id="callTimerLabel"
+                   styleClass="call-timer"
+                   visible="false"
+                   managed="false"/>
+
+            <Label fx:id="callDetailLabel"
+                   styleClass="call-detail"
+                   wrapText="true"
+                   maxWidth="420"
+                   visible="false"
+                   managed="false"/>
+
+            <HBox fx:id="micOffBadge"
+                  alignment="CENTER"
+                  spacing="6"
+                  styleClass="call-badge"
+                  maxWidth="-Infinity"
+                  visible="false"
+                  managed="false">
+                <FontIcon fx:id="micOffBadgeIcon"/>
+                <Label text="Micro coupé" styleClass="call-badge-text"/>
+            </HBox>
+        </VBox>
+
+        <!-- Bandeau d'information compact (vidéo distante affichée) -->
+        <HBox fx:id="videoHeader"
+              alignment="CENTER_LEFT"
+              spacing="12"
+              styleClass="call-video-header"
+              maxWidth="-Infinity"
+              maxHeight="-Infinity"
+              visible="false"
+              StackPane.alignment="TOP_LEFT">
+            <StackPane.margin>
+                <Insets top="20" left="20"/>
+            </StackPane.margin>
+            <VBox spacing="3">
+                <Label fx:id="headerNameLabel" styleClass="call-header-name"/>
+                <HBox alignment="CENTER_LEFT" spacing="7">
+                    <Region fx:id="headerDot" styleClass="status-dot"/>
+                    <Label fx:id="headerStatusLabel" styleClass="call-header-status"/>
+                </HBox>
+            </VBox>
+        </HBox>
+
+        <!-- Ma caméra (picture-in-picture) -->
+        <StackPane fx:id="localPip"
+                   styleClass="call-pip"
+                   prefWidth="196"
+                   prefHeight="147"
+                   maxWidth="-Infinity"
+                   maxHeight="-Infinity"
+                   visible="false"
+                   StackPane.alignment="BOTTOM_RIGHT">
+            <StackPane.margin>
+                <Insets right="24" bottom="118"/>
+            </StackPane.margin>
+
+            <VideoView fx:id="localVideoView"
+                       maxWidth="Infinity"
+                       maxHeight="Infinity"/>
+
+            <VBox fx:id="localOffCard"
+                  alignment="CENTER"
+                  spacing="6"
+                  styleClass="call-pip-off"
+                  visible="false">
+                <StackPane fx:id="localOffAvatar"/>
+                <Label fx:id="localOffLabel"
+                       text="Caméra coupée"
+                       styleClass="call-pip-off-label"/>
+            </VBox>
+
+            <StackPane fx:id="pipMicOff"
+                       styleClass="call-pip-mic-off"
+                       maxWidth="-Infinity"
+                       maxHeight="-Infinity"
+                       visible="false"
+                       StackPane.alignment="TOP_LEFT">
+                <StackPane.margin>
+                    <Insets top="8" left="8"/>
+                </StackPane.margin>
+                <FontIcon fx:id="pipMicOffIcon"/>
+            </StackPane>
+        </StackPane>
+
+        <!-- Bandeaux et commandes -->
+        <VBox fx:id="bottomDock"
+              alignment="BOTTOM_CENTER"
+              spacing="16"
+              styleClass="call-dock"
+              maxHeight="-Infinity"
+              pickOnBounds="false"
+              StackPane.alignment="BOTTOM_CENTER">
+
+            <HBox fx:id="callBanner"
+                  styleClass="feedback-banner"
+                  maxWidth="520"
+                  visible="false"
+                  managed="false">
+                <FontIcon fx:id="callBannerIcon"/>
+                <Label fx:id="callBannerLabel"
+                       wrapText="true"
+                       styleClass="feedback-label"/>
+            </HBox>
+
+            <!-- Appel entrant : Refuser / Accepter -->
+            <HBox fx:id="incomingControls"
+                  alignment="CENTER"
+                  spacing="56"
+                  pickOnBounds="false"
+                  visible="false"
+                  managed="false">
+                <VBox alignment="CENTER" spacing="8">
+                    <Button fx:id="rejectCallButton"
+                            onAction="#rejectIncomingCall"
+                            styleClass="call-reject-button"
+                            accessibleText="Refuser l'appel"/>
+                    <Label text="Refuser" styleClass="call-control-caption"/>
+                </VBox>
+                <VBox alignment="CENTER" spacing="8">
+                    <Button fx:id="acceptCallButton"
+                            onAction="#acceptIncomingCall"
+                            styleClass="call-accept-button"
+                            accessibleText="Accepter l'appel"/>
+                    <Label text="Accepter" styleClass="call-control-caption"/>
+                </VBox>
+            </HBox>
+
+            <!-- Appel en cours : micro / caméra / raccrocher -->
+            <HBox fx:id="activeControls"
+                  alignment="CENTER"
+                  spacing="16"
+                  styleClass="call-controls"
+                  maxWidth="-Infinity"
+                  visible="false"
+                  managed="false">
+                <Button fx:id="micButton"
+                        onAction="#toggleMicrophone"
+                        styleClass="call-toggle-button"
+                        accessibleText="Couper le micro"/>
+                <Button fx:id="cameraButton"
+                        onAction="#toggleCamera"
+                        styleClass="call-toggle-button"
+                        accessibleText="Couper la caméra"/>
+                <Button fx:id="endCallButton"
+                        onAction="#endCurrentCall"
+                        styleClass="call-end-button"
+                        accessibleText="Terminer l'appel"/>
+            </HBox>
+
+            <!-- Carte de fin : retour au hall -->
+            <HBox fx:id="endedControls"
+                  alignment="CENTER"
+                  pickOnBounds="false"
+                  visible="false"
+                  managed="false">
+                <Button fx:id="backToLobbyButton"
+                        text="Retour aux appels"
+                        onAction="#backToLobby"
+                        styleClass="button-secondary"/>
+            </HBox>
+        </VBox>
+    </StackPane>
+
+</StackPane>
+

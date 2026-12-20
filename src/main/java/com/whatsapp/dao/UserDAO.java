@@ -3,6 +3,7 @@ package com.whatsapp.dao;
 
 import com.whatsapp.database.DatabaseConnection;
 import com.whatsapp.model.User;
+import com.whatsapp.util.PhoneValidator;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.sql.*;
@@ -21,21 +22,22 @@ public class UserDAO {
         this.db = db;
     }
 
-    // Vérifier que le numéro contient 8 à 15 chiffres, avec un '+' optionnel
-    private boolean isValidPhoneNumber(String phoneNumber) {
-        return phoneNumber != null && phoneNumber.matches("^\\+?[0-9]{8,15}$");
-    }
-
     // 1. Ajouter un utilisateur
     public boolean addUser(User user) {
 
-        if (!isValidPhoneNumber(user.getPhoneNumber())) {
-            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+        if (!PhoneValidator.isValid(user.getPhoneNumber())) {
+            System.out.println("Le numéro doit contenir 8 à 15 chiffres (avec un + optionnel) !");
             return false;
         }
 
         if (findByPhoneNumber(user.getPhoneNumber()) != null) {
             System.out.println("Ce numéro de téléphone existe déjà !");
+            return false;
+        }
+
+        if (user.getUsername() == null || user.getUsername().isBlank()
+                || findByUsername(user.getUsername().trim()) != null) {
+            System.out.println("Ce nom d'utilisateur est invalide ou déjà utilisé !");
             return false;
         }
 
@@ -97,35 +99,46 @@ public class UserDAO {
         return null;
     }
 
-    // 3. Rechercher un utilisateur par nom d'utilisateur
+    /** Rechercher un compte par nom d'utilisateur. */
     public User findByUsername(String username) {
+        if (username == null || username.isBlank()) return null;
 
         String sql = "SELECT * FROM users WHERE username = ?";
-
         try (Connection con = db.seConnecter()) {
-
             if (con == null) return null;
-
             try (PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setString(1, username);
-
+                ps.setString(1, username.trim());
                 try (ResultSet rs = ps.executeQuery()) {
-
-                    if (rs.next()) {
-                        return mapUser(rs);
-                    }
+                    if (rs.next()) return mapUser(rs);
                 }
             }
-
         } catch (SQLException e) {
             e.printStackTrace();
         }
-
         return null;
     }
 
-    // 4. Récupérer tous les utilisateurs
+    /** Authentifier avec le numéro de téléphone ou le nom d'utilisateur. */
+    public User authenticateByIdentifier(String identifier, String password) {
+        if (identifier == null || identifier.isBlank() || password == null || password.isEmpty()) {
+            return null;
+        }
+
+        String value = identifier.trim();
+        User user = findByPhoneNumber(value);
+        if (user == null) {
+            user = findByUsername(value);
+        }
+
+        if (user == null || user.getPassword() == null) return null;
+        try {
+            return BCrypt.checkpw(password, user.getPassword()) ? user : null;
+        } catch (IllegalArgumentException malformedHash) {
+            return null;
+        }
+    }
+
+    // 3. Récupérer tous les utilisateurs
     public List<User> findAll() {
 
         List<User> users = new ArrayList<>();
@@ -151,37 +164,55 @@ public class UserDAO {
         return users;
     }
 
-    // 5. Modifier un utilisateur
+    // 5. Modifier les informations du profil
     public boolean updateUser(User user) {
 
-        if (!isValidPhoneNumber(user.getPhoneNumber())) {
-            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+        if (user == null || user.getId() <= 0
+                || !PhoneValidator.isValid(user.getPhoneNumber())) {
             return false;
         }
 
+        String checkUsername =
+                "SELECT id FROM users WHERE username = ? AND id <> ?";
+
+        String checkPhone =
+                "SELECT id FROM users WHERE phone_number = ? AND id <> ?";
+
         String sql = "UPDATE users SET username = ?, full_name = ?, "
-                + "phone_number = ?, profile_picture = ?, is_online = ?, last_seen = ? "
-                + "WHERE id = ?";
+                + "phone_number = ?, profile_picture = ? WHERE id = ?";
 
         try (Connection con = db.seConnecter()) {
 
             if (con == null) return false;
 
+            // Vérifier si le username est déjà utilisé
+            try (PreparedStatement ps = con.prepareStatement(checkUsername)) {
+                ps.setString(1, user.getUsername());
+                ps.setLong(2, user.getId());
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) return false;
+                }
+            }
+
+            // Vérifier si le numéro existe déjà
+            try (PreparedStatement ps = con.prepareStatement(checkPhone)) {
+                ps.setString(1, user.getPhoneNumber());
+                ps.setLong(2, user.getId());
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) return false;
+                }
+            }
+
+            // Effectuer la modification
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
                 ps.setString(1, user.getUsername());
                 ps.setString(2, user.getFullName());
                 ps.setString(3, user.getPhoneNumber());
                 ps.setString(4, user.getProfilePicture());
-                ps.setBoolean(5, user.isOnline());
-
-                if (user.getLastSeen() != null) {
-                    ps.setTimestamp(6, Timestamp.valueOf(user.getLastSeen()));
-                } else {
-                    ps.setNull(6, Types.TIMESTAMP);
-                }
-
-                ps.setLong(7, user.getId());
+                ps.setLong(5, user.getId());
 
                 return ps.executeUpdate() > 0;
             }
@@ -274,38 +305,13 @@ public class UserDAO {
     // 9. Authentifier un utilisateur par numéro de téléphone
     public User authenticate(String phone, String password) {
 
-        if (!isValidPhoneNumber(phone)
+        if (!PhoneValidator.isValid(phone)
                 || password == null
                 || password.isEmpty()) {
             return null;
         }
 
         User user = findByPhoneNumber(phone);
-
-        if (user == null) {
-            return null;
-        }
-
-        if (BCrypt.checkpw(password, user.getPassword())) {
-            return user;
-        }
-
-        return null;
-    }
-
-    // 10. Authentifier un utilisateur par numéro ou par nom d'utilisateur
-    public User authenticateByIdentifier(String identifier, String password) {
-
-        if (identifier == null || identifier.trim().isEmpty()
-                || password == null || password.isEmpty()) {
-            return null;
-        }
-
-        String lookup = identifier.trim();
-        User user = findByPhoneNumber(lookup);
-        if (user == null) {
-            user = findByUsername(lookup);
-        }
 
         if (user == null) {
             return null;
