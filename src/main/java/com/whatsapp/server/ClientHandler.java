@@ -13,6 +13,7 @@ import com.whatsapp.protocol.Protocol.Envelope;
 import com.whatsapp.repository.ChatRepository;
 import com.whatsapp.repository.ConversationRepository;
 import com.whatsapp.repository.MessageRepository;
+import com.whatsapp.util.PhoneValidator;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -203,10 +204,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
         String identifier = requiredString(payload, "identifier");
         String password = requiredString(payload, "password");
 
-        if (identifier.matches(".*\\d.*")
-                && !identifier.matches("\\d{10}")) {
-            throw new IllegalArgumentException(
-                    "Le numéro de téléphone doit contenir exactement 10 chiffres.");
+        if ((identifier.startsWith("+") || identifier.chars().allMatch(Character::isDigit))
+                && !PhoneValidator.isValid(identifier)) {
+            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
         }
 
         User user = userDAO.authenticateByIdentifier(identifier, password);
@@ -239,9 +239,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
         String phoneNumber = requiredString(payload, "phoneNumber");
         String password = requiredString(payload, "password");
 
-        if (!phoneNumber.matches("\\d{10}")) {
-            throw new IllegalArgumentException(
-                    "Le numéro de téléphone doit contenir exactement 10 chiffres.");
+        if (!PhoneValidator.isValid(phoneNumber)) {
+            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
         }
 
         if (password.length() < 8) {
@@ -307,9 +306,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
         String fullName = requiredString(payload, "fullName");
         String phoneNumber = requiredString(payload, "phoneNumber");
 
-        if (!phoneNumber.matches("\\d{10}")) {
-            throw new IllegalArgumentException(
-                    "Le numéro de téléphone doit contenir exactement 10 chiffres.");
+        if (!PhoneValidator.isValid(phoneNumber)) {
+            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
         }
 
         User updatedUser = new User();
@@ -532,7 +530,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         String phone = parts[1];
 
-        if (!phone.matches("\\d{10}")) {
+        if (!PhoneValidator.isValid(phone)) {
             sendMessage("LOGIN_FAILED");
             return;
         }

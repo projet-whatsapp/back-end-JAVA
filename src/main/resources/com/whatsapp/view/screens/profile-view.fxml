@@ -1,61 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.TextField?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.StackPane?>
-<?import javafx.scene.layout.VBox?>
+<?import java.lang.String?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="com.whatsapp.controller.ProfileController"
-      stylesheets="@../styles/app.css"
-      alignment="CENTER"
-      styleClass="screen-placeholder">
+<ScrollPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="scrollPane" fx:controller="com.whatsapp.controller.ProfileController"
+            stylesheets="@../styles/app.css"
+            fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+            styleClass="screen-scroll">
+    <VBox fx:id="scrollContent" alignment="CENTER" styleClass="screen-scroll-content">
+        <VBox styleClass="profile-card" alignment="TOP_CENTER" spacing="16">
 
-    <VBox styleClass="profile-card" alignment="TOP_CENTER" spacing="18">
+            <StackPane fx:id="profileAvatar">
+                <styleClass>
+                    <String fx:value="avatar"/>
+                    <String fx:value="avatar-lg"/>
+                    <String fx:value="profile-avatar"/>
+                </styleClass>
+                <FontIcon fx:id="avatarFallbackIcon" iconLiteral="mdi2a-account-outline" iconSize="38"/>
+            </StackPane>
 
-        <StackPane styleClass="profile-avatar">
-            <FontIcon iconLiteral="mdi2a-account-circle-outline"/>
-        </StackPane>
-
-        <VBox alignment="CENTER" spacing="2">
-            <Label fx:id="nameLabel" text="My Profile"
-                   styleClass="profile-name" wrapText="true"/>
-            <Label fx:id="usernameLabel" styleClass="profile-username"/>
-        </VBox>
-
-        <VBox styleClass="profile-form" spacing="14" maxWidth="300">
-            <VBox spacing="6">
-                <Label text="Full name" styleClass="field-label"/>
-                <TextField fx:id="fullNameField" promptText="Enter your full name"/>
+            <VBox alignment="CENTER" spacing="4" styleClass="profile-header">
+                <Label fx:id="nameLabel" text="My Profile"
+                       styleClass="profile-name" wrapText="true" textAlignment="CENTER"/>
+                <Label fx:id="usernameLabel" styleClass="profile-username"/>
             </VBox>
-            <VBox spacing="6">
-                <Label text="Username" styleClass="field-label"/>
-                <TextField fx:id="usernameField" promptText="Enter your username"/>
+
+            <HBox fx:id="statusBox"
+                  alignment="CENTER_LEFT" spacing="10" maxWidth="360"
+                  visible="false" managed="false" accessibleText="Profile status">
+                <styleClass>
+                    <String fx:value="feedback-banner"/>
+                    <String fx:value="info"/>
+                </styleClass>
+                <FontIcon fx:id="statusIcon" iconLiteral="mdi2i-information-outline"/>
+                <Label fx:id="statusLabel" styleClass="feedback-label" wrapText="true"
+                       maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+            </HBox>
+
+            <VBox styleClass="profile-form">
+                <VBox spacing="6">
+                    <Label text="Full name" styleClass="field-label" labelFor="$fullNameField"/>
+                    <TextField fx:id="fullNameField" promptText="Enter your full name"
+                               accessibleText="Full name" maxWidth="Infinity"/>
+                    <Label fx:id="fullNameError" styleClass="field-error" wrapText="true"
+                           visible="false" managed="false"/>
+                </VBox>
+                <VBox spacing="6">
+                    <Label text="Username" styleClass="field-label" labelFor="$usernameField"/>
+                    <TextField fx:id="usernameField" promptText="Enter your username"
+                               accessibleText="Username" maxWidth="Infinity"/>
+                    <Label fx:id="usernameError" styleClass="field-error" wrapText="true"
+                           visible="false" managed="false"/>
+                </VBox>
+                <VBox spacing="6">
+                    <HBox alignment="CENTER_LEFT" spacing="8">
+                        <Label text="Phone number" styleClass="field-label" labelFor="$phoneNumberField"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Label text="" styleClass="field-hint"/>
+                    </HBox>
+                    <TextField fx:id="phoneNumberField" promptText="e.g. +212600000001"
+                               accessibleText="Phone number" maxWidth="Infinity" onAction="#saveProfile"/>
+                    <Label fx:id="phoneError" styleClass="field-error" wrapText="true"
+                           visible="false" managed="false"/>
+                </VBox>
             </VBox>
-            <VBox spacing="6">
-                <Label text="Phone number" styleClass="field-label"/>
-                <TextField fx:id="phoneNumberField" promptText="10 digits"/>
+
+            <VBox spacing="10" styleClass="profile-actions">
+                <Button fx:id="saveButton" text="Save changes" onAction="#saveProfile"
+                        maxWidth="Infinity" styleClass="button-primary"/>
+                <Button fx:id="signOutButton" text="Sign out" onAction="#signOut"
+                        maxWidth="Infinity" styleClass="button-secondary"/>
             </VBox>
+
         </VBox>
-
-        <!-- Message : caché tant qu'il est vide -->
-        <HBox fx:id="statusBox" styleClass="profile-feedback"
-              alignment="CENTER_LEFT" spacing="10" maxWidth="300"
-              visible="false" managed="false">
-            <FontIcon fx:id="statusIcon"/>
-            <Label fx:id="statusLabel" styleClass="feedback-label" wrapText="true"/>
-        </HBox>
-
-        <VBox spacing="10" maxWidth="300">
-            <Button fx:id="saveButton" text="Save changes" onAction="#saveProfile"
-                    maxWidth="Infinity" styleClass="profile-save"/>
-            <Button fx:id="signOutButton" text="Back to sign in" onAction="#signOut"
-                    maxWidth="Infinity" styleClass="profile-sign-out"/>
-        </VBox>
-
     </VBox>
-</VBox>
+</ScrollPane>

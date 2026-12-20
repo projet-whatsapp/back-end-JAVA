@@ -5,17 +5,18 @@ import com.whatsapp.client.ChatClient;
 import com.whatsapp.model.Conversation;
 import com.whatsapp.model.Message;
 import com.whatsapp.model.User;
+import com.whatsapp.ui.Avatars;
 import com.whatsapp.ui.ChatSession;
-
+import com.whatsapp.ui.FeedbackBanner;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
-import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
@@ -62,12 +63,17 @@ public class MessagesController implements AutoCloseable {
     @FXML private Label feedbackLabel;
     @FXML private Button scrollBottomButton;
     @FXML private Label conversationTitle;
+    @FXML private Label conversationSubtitle;
+    @FXML private Button devToolsToggle;
+    @FXML private FontIcon devToolsChevron;
+    @FXML private VBox devToolsPanel;
     @FXML private Button connectButton;
     @FXML private Button useUserButton;
     @FXML private Button refreshButton;
     @FXML private Button addContactButton;
     @FXML private Button openChatButton;
     @FXML private Button sendButton;
+    @FXML private MenuButton attachMenuButton;
     @FXML private HBox attachmentPreview;
 
 
@@ -99,24 +105,6 @@ public class MessagesController implements AutoCloseable {
 
     private long historyRequest;
 
-
-
-
-
-    private enum FeedbackType {
-        INFO("info", "mdi2i-information-outline"),
-        SUCCESS("success", "mdi2c-check-circle-outline"),
-        ERROR("error", "mdi2a-alert-circle-outline");
-
-        private final String styleClass;
-        private final String iconLiteral;
-
-        FeedbackType(String styleClass, String iconLiteral) {
-            this.styleClass = styleClass;
-            this.iconLiteral = iconLiteral;
-        }
-    }
-
     @FXML
     private void initialize() {
 
@@ -139,21 +127,26 @@ public class MessagesController implements AutoCloseable {
 
                 if (empty || item == null) return;
 
+                StackPane avatar = Avatars.create(item.getTitle(), "avatar-md");
+
                 Label name = new Label(item.getTitle());
                 name.getStyleClass().add("conversation-name");
+                name.setMaxWidth(170);
+                name.setEllipsisString("…");
 
-                VBox cell = new VBox(2, name);
+                String timestamp = item.getUpdatedAt() != null
+                        ? item.getUpdatedAt().format(TIME_FORMAT)
+                        : "New conversation";
+                Label meta = new Label(timestamp);
+                meta.getStyleClass().add("conversation-meta");
+
+                VBox body = new VBox(3, name, meta);
+                body.getStyleClass().add("conversation-body");
+                HBox.setHgrow(body, Priority.ALWAYS);
+
+                HBox cell = new HBox(11, avatar, body);
+                cell.setAlignment(Pos.CENTER_LEFT);
                 cell.getStyleClass().add("conversation-cell");
-
-                if (item.getUpdatedAt() != null) {
-                    Label meta = new Label(
-                            item.getUpdatedAt().format(TIME_FORMAT)
-                    );
-
-                    meta.getStyleClass().add("conversation-meta");
-                    cell.getChildren().add(meta);
-                }
-
                 setGraphic(cell);
             }
         });
@@ -171,20 +164,19 @@ public class MessagesController implements AutoCloseable {
 
                 boolean own = session.getCurrentUser() != null
                         && message.getSenderId() == session.getCurrentUser().getId();
-
-                String time = message.getSentAt() == null
-                        ? ""
-                        : message.getSentAt().format(TIME_FORMAT);
-
-                String status = own && message.getStatus() != null
-                        ? " · " + message.getStatus()
-                        : "";
-
-                Label author = new Label(
-                        (own ? "You" : message.getSenderName())
-                                + " · " + time + status
-                );
-
+                String time = message.getSentAt() == null ? "" : message.getSentAt().format(TIME_FORMAT);
+                String metaText;
+                if (own) {
+                    String status = switch (message.getStatus() == null ? com.whatsapp.model.MessageStatus.SENT : message.getStatus()) {
+                        case SENT -> "Sent";
+                        case DELIVERED -> "Delivered";
+                        case READ -> "Read";
+                    };
+                    metaText = time.isEmpty() ? "You" : time + " · " + status;
+                } else {
+                    metaText = time.isEmpty() ? message.getSenderName() : message.getSenderName() + " · " + time;
+                }
+                Label author = new Label(metaText);
                 author.getStyleClass().add("message-author");
 
                 // Message content displayed in a non-editable TextArea.
@@ -454,6 +446,19 @@ public class MessagesController implements AutoCloseable {
     // =========================================================
 
     @FXML
+    private void toggleDevTools() {
+        setDevToolsExpanded(!devToolsPanel.isVisible());
+    }
+
+    private void setDevToolsExpanded(boolean expanded) {
+        devToolsPanel.setVisible(expanded);
+        devToolsPanel.setManaged(expanded);
+        devToolsChevron.setIconLiteral(expanded ? "mdi2c-chevron-down" : "mdi2c-chevron-right");
+        devToolsToggle.setAccessibleText((expanded ? "Hide" : "Show") + " developer tools");
+        if (expanded) FeedbackBanner.hide(feedbackBanner);
+    }
+
+    @FXML
     private void connect() {
 
         if (connecting) return;
@@ -467,42 +472,29 @@ public class MessagesController implements AutoCloseable {
 
         dismissFeedback();
         updateControls();
-
-        client.connect()
-                .thenCompose(ignored -> client.listUsers())
-                .whenComplete((users, error) -> onFx(() -> {
-
-                    connecting = false;
-
-                    if (error != null) {
-
-                        updateConnectionStatus(
-                                "Chat server unavailable",
-                                "disconnected"
-                        );
-
-                        showError(error);
-
-                    } else {
-
-                        updateConnectionStatus(
-                                "Connected · choose an existing user",
-                                "connected"
-                        );
-
-                        userSelector.getItems().setAll(users);
-                        userSelector.getSelectionModel().selectFirst();
-
-                        showFeedback(
-                                users.isEmpty()
-                                        ? "No users in the database. Use an account created by your team's registration feature, then refresh."
-                                        : "Choose the account to use for this chat window.",
-                                FeedbackType.INFO
-                        );
-                    }
-
-                    updateControls();
-                }));
+        client.connect().thenCompose(ignored -> client.listUsers()).whenComplete((users, error) -> onFx(() -> {
+            connecting = false;
+            if (error != null) {
+                updateConnectionStatus("Chat server unavailable", "disconnected");
+                showError(error);
+            } else {
+                userSelector.getItems().setAll(users);
+                userSelector.getSelectionModel().selectFirst();
+                User current = session.getCurrentUser();
+                if (current != null) {
+                    setDevToolsExpanded(false);
+                    updateConnectionStatus("Connected as @" + current.getUsername(), "connected");
+                    refresh();
+                } else {
+                    setDevToolsExpanded(true);
+                    updateConnectionStatus("Connected · select a development user", "connected");
+                    showFeedback(users.isEmpty()
+                            ? "No users in the database. Create an account first, then refresh."
+                            : "Choose an account in Developer tools to use this chat window.", FeedbackBanner.Type.INFO);
+                }
+            }
+            updateControls();
+        }));
     }
 
     @FXML
@@ -514,35 +506,18 @@ public class MessagesController implements AutoCloseable {
 
         selectingUser = true;
         updateControls();
-
-        client.selectUser(selected.getId())
-                .whenComplete((user, error) -> onFx(() -> {
-
-                    selectingUser = false;
-
-                    if (error != null) {
-
-                        showError(error);
-
-                    } else {
-
-                        session.setCurrentUser(user);
-
-                        updateConnectionStatus(
-                                "Connected as @" + user.getUsername(),
-                                "connected"
-                        );
-
-                        showFeedback(
-                                "Add an existing contact by username or phone number to start chatting.",
-                                FeedbackType.INFO
-                        );
-
-                        refresh();
-                    }
-
-                    updateControls();
-                }));
+        client.selectUser(selected.getId()).whenComplete((user, error) -> onFx(() -> {
+            selectingUser = false;
+            if (error != null) showError(error);
+            else {
+                session.setCurrentUser(user);
+                setDevToolsExpanded(false);
+                updateConnectionStatus("Connected as @" + user.getUsername(), "connected");
+                showFeedback("Add an existing contact by username or phone number to start chatting.", FeedbackBanner.Type.INFO);
+                refresh();
+            }
+            updateControls();
+        }));
     }
 
     // =========================================================
@@ -558,19 +533,13 @@ public class MessagesController implements AutoCloseable {
         }
 
         if (session.getCurrentUser() == null) {
-
+            setDevToolsExpanded(true);
             complete(client.listUsers(), users -> {
 
                 userSelector.getItems().setAll(users);
                 userSelector.getSelectionModel().selectFirst();
-
-                showFeedback(
-                        users.isEmpty()
-                                ? "No existing users found in the database."
-                                : "Choose an existing user.",
-                        FeedbackType.INFO
-                );
-
+                showFeedback(users.isEmpty() ? "No existing users found in the database." : "Choose an existing user in Developer tools.",
+                        FeedbackBanner.Type.INFO);
                 updateControls();
             });
 
@@ -615,37 +584,21 @@ public class MessagesController implements AutoCloseable {
 
         clearContactError();
         updateControls();
-
-        client.addContact(identifier)
-                .whenComplete((contact, error) -> onFx(() -> {
-
-                    if (error != null) {
-
-                        Throwable cause = rootCause(error);
-
-                        if (cause instanceof IllegalArgumentException) {
-
-                            showContactError(cause.getMessage());
-
-                        } else {
-
-                            showError(cause);
-                        }
-
-                    } else {
-
-                        contactInput.clear();
-
-                        showFeedback(
-                                "Added " + contact.getFullName() + " to your contacts.",
-                                FeedbackType.SUCCESS
-                        );
-
-                        loadContacts();
-                    }
-
-                    updateControls();
-                }));
+        client.addContact(identifier).whenComplete((contact, error) -> onFx(() -> {
+            if (error != null) {
+                Throwable cause = rootCause(error);
+                if (cause instanceof IllegalArgumentException) {
+                    showContactError(cause.getMessage());
+                } else {
+                    showError(cause);
+                }
+            } else {
+                contactInput.clear();
+                showFeedback("Added " + contact.getFullName() + " to your contacts.", FeedbackBanner.Type.SUCCESS);
+                loadContacts();
+            }
+            updateControls();
+        }));
     }
 // ======================================
 // MEDIA FILE SELECTION
@@ -736,8 +689,31 @@ public class MessagesController implements AutoCloseable {
             showDocumentPreview(file);
         }
 
+        Label badge = new Label("Preview only");
+        badge.getStyleClass().add("preview-badge");
+
+        Label hint = new Label("Media sending isn't available yet — only text messages are sent.");
+        hint.getStyleClass().add("preview-hint");
+        hint.setWrapText(true);
+        hint.setMaxWidth(230);
+
+        VBox meta = new VBox(6, badge, hint);
+        meta.getStyleClass().add("attachment-preview-meta");
+        HBox.setHgrow(meta, Priority.ALWAYS);
+
+        attachmentPreview.getChildren().addAll(meta, createRemoveAttachmentButton());
         attachmentPreview.setVisible(true);
         attachmentPreview.setManaged(true);
+    }
+
+    private Button createRemoveAttachmentButton() {
+        Button removeButton = new Button();
+        removeButton.setGraphic(new FontIcon("mdi2c-close"));
+        removeButton.getStyleClass().add("preview-remove-button");
+        removeButton.setAccessibleText("Remove attachment preview");
+        removeButton.setTooltip(new Tooltip("Remove attachment"));
+        removeButton.setOnAction(event -> removeAttachment());
+        return removeButton;
     }
 
 // ======================================
@@ -748,23 +724,19 @@ public class MessagesController implements AutoCloseable {
 
         Image image = new Image(
                 file.toURI().toString(),
-                220,
-                140,
+                180,
+                110,
                 true,
                 true
         );
 
         ImageView imageView = new ImageView(image);
-        imageView.setFitWidth(220);
-        imageView.setFitHeight(140);
+        imageView.setFitWidth(180);
+        imageView.setFitHeight(110);
         imageView.setPreserveRatio(true);
 
-        Button removeButton = new Button("X");
-        removeButton.getStyleClass().add("preview-remove-button");
-        removeButton.setOnAction(event -> removeAttachment());
-
-        StackPane preview = new StackPane(imageView, removeButton);
-        preview.setAlignment(Pos.TOP_RIGHT);
+        StackPane preview = new StackPane(imageView);
+        preview.getStyleClass().add("media-preview-frame");
 
         attachmentPreview.getChildren().add(preview);
     }
@@ -781,12 +753,13 @@ public class MessagesController implements AutoCloseable {
             previewMediaPlayer = new MediaPlayer(media);
 
             MediaView mediaView = new MediaView(previewMediaPlayer);
-            mediaView.setFitWidth(220);
-            mediaView.setFitHeight(140);
+            mediaView.setFitWidth(180);
+            mediaView.setFitHeight(110);
             mediaView.setPreserveRatio(true);
 
             Button playButton = new Button("▶");
             playButton.getStyleClass().add("video-play-button");
+            playButton.setAccessibleText("Play or pause video preview");
 
             playButton.setOnAction(event -> {
 
@@ -804,24 +777,14 @@ public class MessagesController implements AutoCloseable {
                 }
             });
 
-            Button removeButton = new Button("X");
-            removeButton.getStyleClass().add("preview-remove-button");
-            removeButton.setOnAction(event -> removeAttachment());
-
-            StackPane preview = new StackPane(
-                    mediaView,
-                    playButton,
-                    removeButton
-            );
-
-            preview.setAlignment(Pos.CENTER);
-            StackPane.setAlignment(removeButton, Pos.TOP_RIGHT);
+            StackPane preview = new StackPane(mediaView, playButton);
+            preview.getStyleClass().add("media-preview-frame");
 
             attachmentPreview.getChildren().add(preview);
 
         } catch (Exception e) {
 
-            showFeedback("Cannot preview this video format.", FeedbackType.ERROR);
+            showFeedback("Cannot preview this video format.", FeedbackBanner.Type.ERROR);
             showDocumentPreview(file);
         }
     }
@@ -833,25 +796,22 @@ public class MessagesController implements AutoCloseable {
     private void showDocumentPreview(File file) {
 
         FontIcon fileIcon = new FontIcon("mdi2f-file-document-outline");
-        fileIcon.setIconSize(32);
+        fileIcon.setIconSize(30);
 
         Label nameLabel = new Label(file.getName());
         nameLabel.setWrapText(true);
-        nameLabel.setMaxWidth(220);
+        nameLabel.setMaxWidth(190);
 
         double sizeInMB = file.length() / (1024.0 * 1024.0);
 
         Label sizeLabel = new Label(
                 String.format("%.2f MB", sizeInMB)
         );
+        sizeLabel.getStyleClass().add("muted-label");
 
         VBox details = new VBox(4, nameLabel, sizeLabel);
 
-        Button removeButton = new Button("X");
-        removeButton.getStyleClass().add("preview-remove-button");
-        removeButton.setOnAction(event -> removeAttachment());
-
-        HBox card = new HBox(12, fileIcon, details, removeButton);
+        HBox card = new HBox(10, fileIcon, details);
         card.setAlignment(Pos.CENTER_LEFT);
         card.getStyleClass().add("document-preview-card");
 
@@ -989,21 +949,22 @@ public class MessagesController implements AutoCloseable {
     private void selectConversation(Conversation conversation) {
 
         if (updatingConversations) return;
-
-        if (conversation == null
-                || (activeConversation != null
-                && activeConversation.getId() == conversation.getId())) {
-
+        if (conversation == null) {
+            activeConversation = null;
+            conversationTitle.setText("Messages");
+            conversationSubtitle.setText("Select a conversation to start messaging");
+            removeAttachment();
+            updateControls();
             return;
         }
-
+        if (activeConversation != null && activeConversation.getId() == conversation.getId()) return;
         activeConversation = conversation;
 
         conversationTitle.setText(conversation.getTitle());
-
+        conversationSubtitle.setText("Direct conversation · Ctrl+Enter to send");
         messageList.getItems().clear();
         messageInput.clear();
-
+        removeAttachment();
         resetNewMessageIndicator();
         updateControls();
 
@@ -1051,59 +1012,40 @@ public class MessagesController implements AutoCloseable {
 
     @FXML
     private void sendMessage() {
-
-        if (activeConversation == null
-                || sending
-                || messageInput.getText().isBlank()) {
-
+        if (activeConversation == null || sending) return;
+        if (messageInput.getText().isBlank()) {
+            if (selectedFile != null) {
+                showFeedback("Attachments are preview-only right now. Type a text message to send.", FeedbackBanner.Type.INFO);
+            }
             return;
         }
-
         String content = messageInput.getText();
 
         if (content.length() > 10000) {
-
-            showFeedback(
-                    "Messages can contain at most 10,000 characters.",
-                    FeedbackType.ERROR
-            );
-
+            showFeedback("Messages can contain at most 10,000 characters.", FeedbackBanner.Type.ERROR);
             return;
         }
-
+        boolean hadAttachment = selectedFile != null;
         long conversationId = activeConversation.getId();
 
         sending = true;
         updateControls();
-
-        client.sendMessage(conversationId, content)
-                .whenComplete((message, error) -> onFx(() -> {
-
-                    sending = false;
-
-                    if (error != null) {
-
-                        showError(error);
-
-                    } else {
-
-                        if (activeConversation != null
-                                && activeConversation.getId() == conversationId
-                                && messageInput.getText().equals(content)) {
-
-                            messageInput.clear();
-                        }
-
-                        receiveMessage(message);
-
-                        showFeedback(
-                                "Message saved and sent.",
-                                FeedbackType.SUCCESS
-                        );
-                    }
-
-                    updateControls();
-                }));
+        client.sendMessage(conversationId, content).whenComplete((message, error) -> onFx(() -> {
+            sending = false;
+            if (error != null) showError(error);
+            else {
+                if (activeConversation != null && activeConversation.getId() == conversationId
+                        && messageInput.getText().equals(content)) messageInput.clear();
+                receiveMessage(message);
+                if (hadAttachment) {
+                    showFeedback("Text message sent. The attachment was not sent because media upload is unavailable.",
+                            FeedbackBanner.Type.INFO);
+                } else {
+                    showFeedback("Message saved and sent.", FeedbackBanner.Type.SUCCESS);
+                }
+            }
+            updateControls();
+        }));
     }
 
     // =========================================================
@@ -1179,17 +1121,13 @@ public class MessagesController implements AutoCloseable {
         messageList.getItems().clear();
 
         conversationTitle.setText("Messages");
-
+        conversationSubtitle.setText("Select a conversation to start messaging");
+        removeAttachment();
         clearContactError();
         resetNewMessageIndicator();
 
         updateConnectionStatus("Disconnected", "disconnected");
-
-        showFeedback(
-                reason + " Use Connect to try again.",
-                FeedbackType.ERROR
-        );
-
+        showFeedback(reason + " Use Connect to try again.", FeedbackBanner.Type.ERROR);
         updateControls();
     }
 
@@ -1207,37 +1145,17 @@ public class MessagesController implements AutoCloseable {
         );
     }
 
-    // =========================================================
-    // FEEDBACK
-    // =========================================================
-
-    private void showFeedback(String message, FeedbackType type) {
-
+    private void showFeedback(String message, FeedbackBanner.Type type) {
         feedbackTimer.stop();
-
-        feedbackBanner.getStyleClass().setAll(
-                "feedback-banner",
-                type.styleClass
-        );
-
-        feedbackIcon.setIconLiteral(type.iconLiteral);
-        feedbackLabel.setText(message);
-
-        feedbackBanner.setVisible(true);
-        feedbackBanner.setManaged(true);
-
-        if (type != FeedbackType.ERROR) {
-            feedbackTimer.playFromStart();
-        }
+        FeedbackBanner.show(feedbackBanner, feedbackIcon, feedbackLabel, type, message);
+        if (type != FeedbackBanner.Type.ERROR) feedbackTimer.playFromStart();
     }
 
     @FXML
     private void dismissFeedback() {
 
         feedbackTimer.stop();
-
-        feedbackBanner.setVisible(false);
-        feedbackBanner.setManaged(false);
+        FeedbackBanner.hide(feedbackBanner);
     }
 
     // =========================================================
@@ -1268,25 +1186,11 @@ public class MessagesController implements AutoCloseable {
 
         contactSelector.setDisable(!selected);
         contactInput.setDisable(!selected);
-
-        addContactButton.setDisable(
-                !selected || contactInput.getText().isBlank()
-        );
-
-        openChatButton.setDisable(
-                !selected || contactSelector.getValue() == null
-        );
-
-        messageInput.setDisable(
-                !selected || activeConversation == null || sending
-        );
-
-        sendButton.setDisable(
-                !selected
-                        || activeConversation == null
-                        || sending
-                        || messageInput.getText().isBlank()
-        );
+        addContactButton.setDisable(!selected || contactInput.getText().isBlank());
+        openChatButton.setDisable(!selected || contactSelector.getValue() == null);
+        attachMenuButton.setDisable(!selected || activeConversation == null);
+        messageInput.setDisable(!selected || activeConversation == null || sending);
+        sendButton.setDisable(!selected || activeConversation == null || sending || messageInput.getText().isBlank());
     }
 
     // =========================================================
@@ -1313,13 +1217,8 @@ public class MessagesController implements AutoCloseable {
     private void showError(Throwable error) {
 
         Throwable cause = rootCause(error);
-
-        showFeedback(
-                cause.getMessage() == null
-                        ? "The request could not be completed."
-                        : cause.getMessage(),
-                FeedbackType.ERROR
-        );
+        showFeedback(cause.getMessage() == null ? "The request could not be completed." : cause.getMessage(),
+                FeedbackBanner.Type.ERROR);
     }
 
     private Throwable rootCause(Throwable error) {

@@ -2,9 +2,10 @@
 package com.whatsapp.controller;
 
 import com.whatsapp.model.User;
+import com.whatsapp.ui.FeedbackBanner;
 import com.whatsapp.ui.auth.AuthService;
 import com.whatsapp.ui.auth.SocketAuthService;
-
+import com.whatsapp.util.PhoneValidator;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -23,11 +24,7 @@ import java.util.regex.Pattern;
 
 public class SignupController {
 
-    private static final Pattern USERNAME_PATTERN =
-            Pattern.compile("^[a-zA-Z0-9_]{3,50}$");
-
-    private static final Pattern PHONE_PATTERN =
-            Pattern.compile("^\\d{10}$");
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{3,50}$");
 
     @FXML private ScrollPane scrollPane;
     @FXML private VBox scrollContent;
@@ -222,19 +219,9 @@ public class SignupController {
                 firstInvalid = usernameField;
             }
         }
-
-        // Phone number: exactly 10 digits
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-
-            setFieldError(
-                    phoneField,
-                    phoneError,
-                    "Enter a phone number containing exactly 10 digits."
-            );
-
-            if (firstInvalid == null) {
-                firstInvalid = phoneField;
-            }
+        if (!PhoneValidator.isValid(phone)) {
+            setFieldError(phoneField, phoneError, PhoneValidator.PHONE_ERROR_MESSAGE);
+            if (firstInvalid == null) firstInvalid = phoneField;
         }
 
         if (password.length() < 8 || password.length() > 72) {
@@ -346,23 +333,9 @@ public class SignupController {
     }
 
     private void showBanner(String message, boolean positive) {
-
-        authBanner.getStyleClass().setAll(
-                "feedback-banner",
-                "auth-banner",
-                positive ? "info" : "error"
-        );
-
-        authBannerIcon.setIconLiteral(
-                positive
-                        ? "mdi2i-information-outline"
-                        : "mdi2a-alert-circle-outline"
-        );
-
-        authBannerLabel.setText(message);
-
-        authBanner.setVisible(true);
-        authBanner.setManaged(true);
+        FeedbackBanner.show(authBanner, authBannerIcon, authBannerLabel,
+                positive ? FeedbackBanner.Type.INFO : FeedbackBanner.Type.ERROR,
+                message, "auth-banner");
     }
 
     private String rootMessage(Throwable error) {

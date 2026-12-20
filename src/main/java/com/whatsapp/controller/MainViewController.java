@@ -2,8 +2,11 @@
 package com.whatsapp.controller;
 
 import com.whatsapp.ui.ChatSession;
+import com.whatsapp.ui.Motion;
 import com.whatsapp.ui.auth.AuthService;
 import com.whatsapp.ui.auth.SocketAuthService;
+import javafx.animation.Interpolator;
+import javafx.animation.TranslateTransition;
 
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -12,6 +15,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
+import javafx.util.Duration;
 
 import java.io.IOException;
 import java.net.URL;
@@ -54,7 +58,7 @@ public class MainViewController implements AutoCloseable {
         appShell.setLeft(authScreen ? null : sidebar);
 
         if (screens.containsKey(section)) {
-            contentArea.getChildren().setAll(screens.get(section));
+            showContent(screens.get(section));
             return;
         }
 
@@ -154,19 +158,10 @@ public class MainViewController implements AutoCloseable {
 
             // WELCOME CONTROLLER
             if (loadedController instanceof WelcomeViewController welcomeController) {
-
-                welcomeController.setNavigationHandler(target -> {
-
-                    sidebarController.selectSection(target);
-
-                    showScreen(target);
-
-                    if ("messages".equals(target)
-                            && controllers.get("messages") instanceof MessagesController messagesController) {
-
-                        messagesController.focusContactInput();
-                    }
-                });
+                welcomeController.setNavigationHandler(this::navigateFromContent);
+            }
+            if (loadedController instanceof EmptyStateController emptyStateController) {
+                emptyStateController.setNavigationHandler(this::navigateFromContent);
             }
 
             // PROFILE CONTROLLER
@@ -175,7 +170,7 @@ public class MainViewController implements AutoCloseable {
                 profileController.setOnSignOut(this::signOut);
             }
 
-            contentArea.getChildren().setAll(screen);
+            showContent(screen);
 
         } catch (IOException e) {
 
@@ -183,6 +178,28 @@ public class MainViewController implements AutoCloseable {
                     "Unable to load screen: " + section,
                     e
             );
+        }
+    }
+
+    private void navigateFromContent(String target) {
+        sidebarController.selectSection(target);
+        showScreen(target);
+        if ("messages".equals(target)
+                && controllers.get("messages") instanceof MessagesController messagesController) {
+            messagesController.focusContactInput();
+        }
+    }
+
+    private void showContent(Node screen) {
+        contentArea.getChildren().setAll(screen);
+        Motion.fadeIn(screen);
+        if (!Motion.isReducedMotion()) {
+            screen.setTranslateY(6);
+            TranslateTransition slide = new TranslateTransition(Duration.millis(200), screen);
+            slide.setFromY(6);
+            slide.setToY(0);
+            slide.setInterpolator(Interpolator.EASE_OUT);
+            slide.play();
         }
     }
 
@@ -264,7 +281,7 @@ public class MainViewController implements AutoCloseable {
 
     @Override
     public void close() {
-
+        sidebarController.close();
         controllers.values().forEach(controller -> {
 
             try {

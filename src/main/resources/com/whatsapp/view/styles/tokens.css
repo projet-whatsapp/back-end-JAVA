@@ -1,0 +1,168 @@
+/* ==========================================================================
+   WHATSAPP DESKTOP — DESIGN TOKENS ("Obsidian & Emerald")
+   Layer 1: Primitive   (raw palette, type scale, radii)
+   Layer 2: Semantic    (purpose-driven aliases)
+   Layer 3: Component   (control-specific tokens)
+   ========================================================================== */
+
+.root {
+    /* ----------------------------------------------------------------------
+       1. PRIMITIVE TOKENS
+       ---------------------------------------------------------------------- */
+
+    /* Obsidian neutral surfaces */
+    -p-obsidian-950: #0B0F14;
+    -p-obsidian-900: #10161E;
+    -p-obsidian-850: #151D27;
+    -p-obsidian-800: #1B2531;
+    -p-obsidian-750: #222E3C;
+    -p-obsidian-700: #2B3949;
+    -p-obsidian-600: #3D5064;
+
+    /* Cool gray text scale */
+    -p-gray-50: #F3F6FA;
+    -p-gray-100: #E6ECF2;
+    -p-gray-200: #CFD8E3;
+    -p-gray-300: #B3C0CE;
+    -p-gray-400: #95A4B4;
+    -p-gray-500: #7E8FA1;
+
+    /* Emerald brand scale */
+    -p-emerald-200: #A7F3D0;
+    -p-emerald-300: #6EE7B7;
+    -p-emerald-400: #34D399;
+    -p-emerald-500: #10B981;
+    -p-emerald-600: #059669;
+    -p-emerald-700: #047857;
+    -p-emerald-800: #065F46;
+    -p-emerald-900: #064E3B;
+    -p-emerald-950: #0D271F;
+
+    /* Supporting status hues */
+    -p-sky-300: #7DD3FC;
+    -p-sky-950: #0E2433;
+    -p-sky-800: #1D4E6B;
+
+    -p-amber-400: #FBBF24;
+    -p-amber-950: #2A2110;
+    -p-amber-800: #6B4E12;
+
+    -p-rose-300: #FDA4AF;
+    -p-rose-400: #FB7185;
+    -p-rose-900: #2E141B;
+    -p-rose-800: #6E2433;
+
+    /* Alpha overlays & shadows */
+    -p-white-04: rgba(255, 255, 255, 0.04);
+    -p-white-08: rgba(255, 255, 255, 0.08);
+    -p-white-12: rgba(255, 255, 255, 0.12);
+    -p-black-40: rgba(0, 0, 0, 0.40);
+    -p-black-55: rgba(0, 0, 0, 0.55);
+    -p-focus-glow: rgba(52, 211, 153, 0.18);
+
+    /* Typography scale (literal px in app.css; JavaFX looked-ups support colors only):
+       11px caption · 12px label · 13px secondary · 14px body · 16px section · 20–30px titles
+       Radius scale (literal px in app.css): 6px xs · 8px sm · 10px md · 14px lg · 18px xl · 999px pill */
+
+    /* ----------------------------------------------------------------------
+       2. SEMANTIC TOKENS
+       ---------------------------------------------------------------------- */
+
+    /* Surfaces */
+    -color-bg: -p-obsidian-950;
+    -color-surface: -p-obsidian-900;
+    -color-panel: -p-obsidian-850;
+    -color-elevated: -p-obsidian-800;
+    -color-input: -p-obsidian-800;
+    -color-hover: -p-obsidian-750;
+    -color-pressed: -p-obsidian-700;
+
+    /* Borders & dividers */
+    -color-border: -p-obsidian-700;
+    -color-border-strong: -p-obsidian-600;
+    -color-border-subtle: -p-obsidian-800;
+    -color-divider: -p-obsidian-700;
+
+    /* Text (all >= 4.5:1 on their intended surfaces) */
+    -color-heading: -p-gray-50;
+    -color-text: -p-gray-100;
+    -color-text-secondary: -p-gray-300;
+    -color-text-muted: -p-gray-400;
+    -color-text-faint: -p-gray-500;
+
+    /* Brand accent — reserved for primary actions, selection, focus, own bubbles */
+    -color-primary: -p-emerald-700;
+    -color-primary-hover: -p-emerald-600;
+    -color-primary-pressed: -p-emerald-800;
+    -color-primary-strong: -p-emerald-900;
+    -color-primary-soft: -p-emerald-950;
+    -color-primary-border: -p-emerald-800;
+    -color-on-primary: #FFFFFF;
+    -color-accent: -p-emerald-400;
+    -color-accent-strong: -p-emerald-300;
+    -color-focus-ring: -p-emerald-400;
+    -color-focus-glow: -p-focus-glow;
+
+    /* Status */
+    -color-success: -p-emerald-400;
+    -color-success-bg: -p-emerald-950;
+    -color-success-border: -p-emerald-800;
+
+    -color-danger: -p-rose-300;
+    -color-danger-icon: -p-rose-400;
+    -color-danger-bg: -p-rose-900;
+    -color-danger-border: -p-rose-800;
+
+    -color-warning: -p-amber-400;
+    -color-warning-bg: -p-amber-950;
+    -color-warning-border: -p-amber-800;
+
+    -color-info: -p-sky-300;
+    -color-info-bg: -p-sky-950;
+    -color-info-border: -p-sky-800;
+
+    /* ----------------------------------------------------------------------
+       3. COMPONENT TOKENS
+       ---------------------------------------------------------------------- */
+
+    -sidebar-bg: -color-surface;
+    -sidebar-border: -color-border-subtle;
+    -nav-icon: -color-text-muted;
+    -nav-icon-hover: -color-heading;
+    -nav-icon-active: -color-accent;
+    -nav-bg-hover: -p-white-04;
+    -nav-bg-active: -color-primary-soft;
+
+    -button-primary-bg: -color-primary;
+    -button-primary-bg-hover: -color-primary-hover;
+    -button-primary-bg-pressed: -color-primary-pressed;
+    -button-primary-text: -color-on-primary;
+
+    -button-secondary-bg: -color-elevated;
+    -button-secondary-bg-hover: -color-hover;
+    -button-secondary-bg-pressed: -color-pressed;
+    -button-secondary-border: -color-border;
+    -button-secondary-text: -color-text;
+
+    -input-bg: -color-input;
+    -input-border: -color-border;
+    -input-border-hover: -color-border-strong;
+    -input-text: -color-heading;
+    -input-prompt: -color-text-faint;
+
+    -bubble-own-bg: -color-primary;
+    -bubble-own-text: #FFFFFF;
+    -bubble-own-meta: -p-emerald-200;
+    -bubble-received-bg: -color-elevated;
+    -bubble-received-border: -color-border-subtle;
+    -bubble-received-text: -color-heading;
+
+    -avatar-bg: -color-primary-soft;
+    -avatar-border: -color-primary-border;
+    -avatar-text: -color-accent-strong;
+
+    -tooltip-bg: -p-obsidian-750;
+    -tooltip-border: -color-border;
+
+    -fx-background-color: -color-bg;
+}

@@ -3,6 +3,7 @@ package com.whatsapp.dao;
 
 import com.whatsapp.database.DatabaseConnection;
 import com.whatsapp.model.User;
+import com.whatsapp.util.PhoneValidator;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.sql.*;
@@ -21,16 +22,11 @@ public class UserDAO {
         this.db = db;
     }
 
-    // Vérifier que le numéro contient 8 à 15 chiffres, avec un '+' optionnel
-    private boolean isValidPhoneNumber(String phoneNumber) {
-        return phoneNumber != null && phoneNumber.matches("^\\+?[0-9]{8,15}$");
-    }
-
     // 1. Ajouter un utilisateur
     public boolean addUser(User user) {
 
-        if (!isValidPhoneNumber(user.getPhoneNumber())) {
-            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+        if (!PhoneValidator.isValid(user.getPhoneNumber())) {
+            System.out.println("Le numéro doit contenir 8 à 15 chiffres (avec un + optionnel) !");
             return false;
         }
 
@@ -171,7 +167,7 @@ public class UserDAO {
     public boolean updateUser(User user) {
 
         if (user == null || user.getId() <= 0
-                || !isValidPhoneNumber(user.getPhoneNumber())) {
+                || !PhoneValidator.isValid(user.getPhoneNumber())) {
             return false;
         }
 
@@ -308,7 +304,7 @@ public class UserDAO {
     // 9. Authentifier un utilisateur par numéro de téléphone
     public User authenticate(String phone, String password) {
 
-        if (!isValidPhoneNumber(phone)
+        if (!PhoneValidator.isValid(phone)
                 || password == null
                 || password.isEmpty()) {
             return null;

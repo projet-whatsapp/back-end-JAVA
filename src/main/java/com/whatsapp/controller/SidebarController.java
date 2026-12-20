@@ -1,46 +1,42 @@
-
 package com.whatsapp.controller;
 
+import com.whatsapp.model.User;
+import com.whatsapp.ui.Avatars;
+import com.whatsapp.ui.ChatSession;
+import javafx.beans.value.ChangeListener;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Circle;
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.net.URL;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-public class SidebarController {
+public class SidebarController implements AutoCloseable {
 
-    @FXML
-    private Button homeButton;
+    @FXML private Button homeButton;
+    @FXML private Button messagesButton;
+    @FXML private Button callsButton;
+    @FXML private Button groupsButton;
+    @FXML private Button profileButton;
+    @FXML private StackPane avatarContainer;
+    @FXML private FontIcon avatarFallback;
 
-    @FXML
-    private Button messagesButton;
+    private Consumer<String> navigationHandler = section -> { };
 
-    @FXML
-    private Button callsButton;
-
-    @FXML
-    private Button groupsButton;
-
-    @FXML
-    private Button profileButton;
-
-    @FXML
-    private StackPane avatarContainer;
-
-    private Consumer<String> navigationHandler = section -> {};
+    private final ChangeListener<User> userListener = (observable, oldUser, newUser) -> renderAvatar(newUser);
 
     @FXML
     private void initialize() {
-
-        setActive(messagesButton);
-
-        loadProfileImage();
+        setActive(homeButton);
+        ChatSession.getInstance().currentUserProperty().addListener(userListener);
+        renderAvatar(ChatSession.getInstance().getCurrentUser());
     }
 
     public void setNavigationHandler(Consumer<String> handler) {
@@ -84,51 +80,47 @@ public class SidebarController {
     }
 
     private void navigate(String section, Button selected) {
-
         setActive(selected);
-
         navigationHandler.accept(section);
     }
 
     private void setActive(Button selected) {
-
-        List<Button> buttons = List.of(
-                homeButton,
-                messagesButton,
-                callsButton,
-                groupsButton,
-                profileButton
-        );
-
+        List<Button> buttons = List.of(homeButton, messagesButton, callsButton, groupsButton, profileButton);
         for (Button button : buttons) {
             button.getStyleClass().remove("active");
+            button.setAccessibleText(button.getAccessibleText().replace(" (selected)", ""));
         }
-
         selected.getStyleClass().add("active");
+        selected.setAccessibleText(selected.getAccessibleText() + " (selected)");
     }
 
-    private void loadProfileImage() {
+    private void renderAvatar(User user) {
+        avatarContainer.getChildren().removeIf(node -> node.getStyleClass().contains("avatar-initials")
+                || node instanceof ImageView);
 
-        URL imageUrl = getClass().getResource(
-                "/com/whatsapp/view/images/profile.png"
-        );
-
-        // Keep the default avatar when no picture exists.
-        if (imageUrl == null) {
+        if (user == null) {
+            avatarFallback.setVisible(true);
             return;
         }
 
-        Image image = new Image(imageUrl.toExternalForm());
+        URL imageUrl = getClass().getResource("/com/whatsapp/view/images/profile.png");
+        if (imageUrl != null) {
+            ImageView imageView = new ImageView(new Image(imageUrl.toExternalForm(), 40, 40, false, true));
+            imageView.setClip(new Circle(20, 20, 20));
+            avatarContainer.getChildren().setAll(imageView);
+            avatarFallback.setVisible(false);
+            return;
+        }
 
-        ImageView imageView = new ImageView(image);
+        Label initials = new Label(Avatars.initialsOf(user.getFullName()));
+        initials.getStyleClass().add("avatar-initials");
+        avatarContainer.getChildren().setAll(initials);
+        avatarFallback.setVisible(false);
+        profileButton.setAccessibleText("Profile (" + user.getFullName() + ")");
+    }
 
-        imageView.setFitWidth(42);
-        imageView.setFitHeight(42);
-        imageView.setPreserveRatio(false);
-        imageView.setSmooth(true);
-
-        imageView.setClip(new Circle(21, 21, 21));
-
-        avatarContainer.getChildren().setAll(imageView);
+    @Override
+    public void close() {
+        ChatSession.getInstance().currentUserProperty().removeListener(userListener);
     }
 }
