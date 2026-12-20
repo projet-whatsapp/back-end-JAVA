@@ -18,4 +18,16 @@ public class Message {
     private LocalDateTime sentAt;
     private LocalDateTime deliveredAt;
     private LocalDateTime readAt;
+
+    // --- Voice messages (SCRUM-20). "TEXT" for ordinary text messages. ---
+    /** "TEXT" or "VOICE". */
+    private String messageType = "TEXT";
+    private Long attachmentId;
+    private Long durationMs;
+    private Long fileSize;
+    private String mimeType;
+
+    public boolean isVoice() {
+        return "VOICE".equals(messageType) && attachmentId != null;
+    }
 }

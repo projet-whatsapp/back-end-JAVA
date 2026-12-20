@@ -1,4 +1,3 @@
-
 package com.whatsapp.client;
 
 import com.google.gson.JsonElement;
@@ -13,12 +12,20 @@ import com.whatsapp.protocol.Protocol.Envelope;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Type;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,6 +54,11 @@ public class ChatClient implements AutoCloseable {
     private static final Type MESSAGES =
             new TypeToken<List<Message>>() { }.getType();
 
+    // --- SCRUM-20: voice transfer limits (the server remains the reference) ---
+    private static final long VOICE_MAX_BYTES = 6_000_000L;
+    private static final int VOICE_UPLOAD_CHUNK_BYTES = 32 * 1024;
+    private static final int VOICE_DOWNLOAD_CHUNK_BYTES = 192 * 1024;
+
     private final String host;
     private final int port;
 
@@ -58,6 +70,21 @@ public class ChatClient implements AutoCloseable {
                 thread.setDaemon(true);
                 return thread;
             });
+
+    /**
+     * SCRUM-20: voice uploads/downloads run on their own virtual threads, so they
+     * can block while waiting for responses without ever blocking writerExecutor
+     * or the JavaFX thread. Other requests (text, calls) keep flowing in between chunks.
+     */
+    private final ExecutorService transferExecutor =
+            Executors.newVirtualThreadPerTaskExecutor();
+
+    /** SCRUM-20: one download per attachment, shared by every player that asks for it. */
+    private final Map<Long, CompletableFuture<Path>> voiceCache =
+            new ConcurrentHashMap<>();
+
+    private final Object cacheLock = new Object();
+    private Path voiceCacheDir;
 
     private final Map<String, CompletableFuture<Envelope>> pending =
             new ConcurrentHashMap<>();
@@ -560,6 +587,299 @@ public class ChatClient implements AutoCloseable {
     }
 
     // =========================================================
+    // SCRUM-20 : VOICE MESSAGES
+    // =========================================================
+
+    /**
+     * Uploads a recorded WAV file in 32 KB chunks (Base64 inside normal JSON frames),
+     * then asks the server to create the voice message.
+     * The server broadcasts MESSAGE_RECEIVED to the members, and the returned Message
+     * is the saved one. Works on a background thread: safe to call from the JavaFX thread.
+     */
+    public CompletableFuture<Message> sendVoiceMessage(
+            long conversationId,
+            Path wavFile
+    ) {
+        if (conversationId <= 0) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Invalid conversation id.")
+            );
+        }
+
+        Objects.requireNonNull(wavFile);
+
+        try {
+            return CompletableFuture.supplyAsync(
+                    () -> uploadVoice(conversationId, wavFile),
+                    transferExecutor
+            );
+
+        } catch (RejectedExecutionException exception) {
+            return CompletableFuture.failedFuture(
+                    new IOException("The connection is closed.", exception)
+            );
+        }
+    }
+
+
+    private Message uploadVoice(long conversationId, Path wavFile) {
+
+        String uploadId = null;
+
+        try {
+            long total = Files.size(wavFile);
+
+            if (total <= 44 || total > VOICE_MAX_BYTES) {
+                throw new IllegalArgumentException(
+                        "The voice message is empty or too large."
+                );
+            }
+
+            JsonObject started = this.<JsonObject>request(
+                    "VOICE_UPLOAD_START",
+                    Map.of(
+                            "conversationId", conversationId,
+                            "totalSize", total
+                    ),
+                    JsonObject.class
+            ).join();
+
+            uploadId = started.get("uploadId").getAsString();
+
+            int chunkSize = Math.min(
+                    started.get("chunkSize").getAsInt(),
+                    VOICE_UPLOAD_CHUNK_BYTES
+            );
+
+            try (InputStream in = Files.newInputStream(wavFile)) {
+
+                byte[] buffer = new byte[chunkSize];
+                long index = 0;
+                int read;
+
+                while ((read = in.readNBytes(buffer, 0, chunkSize)) > 0) {
+
+                    byte[] part = read == buffer.length
+                            ? buffer
+                            : Arrays.copyOf(buffer, read);
+
+                    this.<JsonObject>request(
+                            "VOICE_UPLOAD_CHUNK",
+                            Map.of(
+                                    "uploadId", uploadId,
+                                    "index", index,
+                                    "data", Base64.getEncoder()
+                                            .encodeToString(part)
+                            ),
+                            JsonObject.class
+                    ).join();
+
+                    index++;
+                }
+            }
+
+            Message message = this.<Message>request(
+                    "VOICE_UPLOAD_COMPLETE",
+                    Map.of("uploadId", uploadId),
+                    Message.class
+            ).join();
+
+            uploadId = null;
+
+            return message;
+
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+
+        } finally {
+            if (uploadId != null) {
+                abortUpload(uploadId);
+            }
+        }
+    }
+
+
+    /** Best effort: the server also deletes partial uploads when the connection ends. */
+    private void abortUpload(String uploadId) {
+        try {
+            request(
+                    "VOICE_UPLOAD_ABORT",
+                    Map.of("uploadId", uploadId),
+                    JsonObject.class
+            ).join();
+
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /**
+     * Downloads a voice message (192 KB chunks) into a per-run temporary cache and
+     * returns the local file. The server checks that this user belongs to the conversation.
+     * Several players asking for the same attachment share one download.
+     */
+    public CompletableFuture<Path> downloadVoice(long attachmentId) {
+
+        if (attachmentId <= 0) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Invalid voice message.")
+            );
+        }
+
+        CompletableFuture<Path> existing = voiceCache.get(attachmentId);
+
+        if (existing != null) {
+            if (!existing.isDone()
+                    || (!existing.isCompletedExceptionally()
+                    && Files.exists(existing.getNow(null)))) {
+
+                return existing;
+            }
+
+            voiceCache.remove(attachmentId, existing);
+        }
+
+        CompletableFuture<Path> created = new CompletableFuture<>();
+        CompletableFuture<Path> raced = voiceCache.putIfAbsent(attachmentId, created);
+
+        if (raced != null) {
+            return raced;
+        }
+
+        try {
+            transferExecutor.execute(() -> {
+                try {
+                    created.complete(fetchVoiceFile(attachmentId));
+
+                } catch (Throwable failure) {
+                    voiceCache.remove(attachmentId, created);
+                    created.completeExceptionally(failure);
+                }
+            });
+
+        } catch (RejectedExecutionException exception) {
+            voiceCache.remove(attachmentId, created);
+            created.completeExceptionally(
+                    new IOException("The connection is closed.", exception)
+            );
+        }
+
+        return created;
+    }
+
+
+    private Path fetchVoiceFile(long attachmentId) throws IOException {
+
+        Path dir = voiceCacheDirectory();
+        Path part = dir.resolve("voice-" + attachmentId + ".part");
+        Path target = dir.resolve("voice-" + attachmentId + ".wav");
+
+        try {
+            long offset = 0;
+
+            try (OutputStream out = Files.newOutputStream(part)) {
+
+                while (true) {
+
+                    JsonObject chunk = this.<JsonObject>request(
+                            "VOICE_DOWNLOAD_CHUNK",
+                            Map.of(
+                                    "attachmentId", attachmentId,
+                                    "offset", offset,
+                                    "length", VOICE_DOWNLOAD_CHUNK_BYTES
+                            ),
+                            JsonObject.class
+                    ).join();
+
+                    byte[] data = Base64.getDecoder()
+                            .decode(chunk.get("data").getAsString());
+
+                    long total = chunk.get("totalSize").getAsLong();
+                    boolean eof = chunk.get("eof").getAsBoolean();
+
+                    if (data.length == 0 && !eof) {
+                        throw new IOException(
+                                "The server sent an empty audio chunk."
+                        );
+                    }
+
+                    out.write(data);
+                    offset += data.length;
+
+                    if (offset > VOICE_MAX_BYTES) {
+                        throw new IOException(
+                                "The voice message is too large."
+                        );
+                    }
+
+                    if (eof || offset >= total) {
+                        break;
+                    }
+                }
+            }
+
+            if (offset <= 44) {
+                throw new IOException("The voice message is empty.");
+            }
+
+            Files.move(
+                    part,
+                    target,
+                    StandardCopyOption.REPLACE_EXISTING
+            );
+
+            target.toFile().deleteOnExit();
+
+            return target;
+
+        } finally {
+            Files.deleteIfExists(part);
+        }
+    }
+
+
+    private Path voiceCacheDirectory() throws IOException {
+        synchronized (cacheLock) {
+            if (voiceCacheDir == null) {
+                Path dir = Files.createTempDirectory("whatsapp-voice-cache-");
+                dir.toFile().deleteOnExit();
+                voiceCacheDir = dir;
+            }
+
+            return voiceCacheDir;
+        }
+    }
+
+    private void cleanVoiceCache() {
+
+        voiceCache.clear();
+
+        Path dir;
+
+        synchronized (cacheLock) {
+            dir = voiceCacheDir;
+            voiceCacheDir = null;
+        }
+
+        if (dir == null) return;
+
+        try (var files = Files.list(dir)) {
+            files.forEach(file -> {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                }
+            });
+
+        } catch (IOException ignored) {
+        }
+
+        try {
+            Files.deleteIfExists(dir);
+        } catch (IOException ignored) {
+        }
+    }
+
+    // =========================================================
     // AUDIO / VIDEO CALLS
     // =========================================================
 
@@ -749,5 +1069,9 @@ public class ChatClient implements AutoCloseable {
                 new IOException("The connection was closed."),
                 true
         );
+
+        // SCRUM-20
+        transferExecutor.shutdownNow();
+        cleanVoiceCache();
     }
 }
