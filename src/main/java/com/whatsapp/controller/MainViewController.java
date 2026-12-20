@@ -1,23 +1,34 @@
+
+
 package com.whatsapp.controller;
 
 import com.whatsapp.ui.ChatSession;
+import com.whatsapp.ui.Motion;
 import com.whatsapp.ui.auth.AuthService;
 import com.whatsapp.ui.auth.SocketAuthService;
+import javafx.animation.Interpolator;
+import javafx.animation.TranslateTransition;
+
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
+import javafx.util.Duration;
 
 import java.io.IOException;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
 
 public class MainViewController implements AutoCloseable {
 
     private final Map<String, Node> screens = new HashMap<>();
     private final Map<String, AutoCloseable> controllers = new HashMap<>();
+
     private final AuthService authService = new SocketAuthService();
 
     @FXML
@@ -42,11 +53,13 @@ public class MainViewController implements AutoCloseable {
 
     private void showScreen(String section) {
 
-        boolean authScreen = "login".equals(section) || "signup".equals(section);
+        boolean authScreen =
+                "login".equals(section) || "signup".equals(section);
+
         appShell.setLeft(authScreen ? null : sidebar);
 
         if (screens.containsKey(section)) {
-            contentArea.getChildren().setAll(screens.get(section));
+            showContent(screens.get(section));
             return;
         }
 
@@ -88,75 +101,218 @@ public class MainViewController implements AutoCloseable {
             }
 
             FXMLLoader loader = new FXMLLoader(url);
+
             Node screen = loader.load();
+
             screens.put(section, screen);
+
             Object loadedController = loader.getController();
+
             if (loadedController instanceof AutoCloseable controller) {
                 controllers.put(section, controller);
             }
+
+            // LOGIN CONTROLLER
             if (loadedController instanceof LoginController loginController) {
+
                 loginController.setAuthService(authService);
-                loginController.setOnShowSignup(() -> showScreen("signup"));
-                loginController.setOnDevMode(() -> enterMainApp(null));
-                loginController.setOnAuthenticated(this::enterMainApp);
+
+                loginController.setOnShowSignup(
+                        () -> showScreen("signup")
+                );
+
+                loginController.setOnDevMode(
+                        () -> enterMainApp(null)
+                );
+
+                loginController.setOnAuthenticated(
+                        this::enterMainApp
+                );
             }
+
+            // SIGNUP CONTROLLER
             if (loadedController instanceof SignupController signupController) {
+
                 signupController.setAuthService(authService);
-                signupController.setOnShowLogin(() -> showScreen("login"));
+
+                signupController.setOnShowLogin(
+                        () -> showScreen("login")
+                );
+
                 signupController.setOnRegistered(user -> {
+
                     showScreen("login");
+
                     if (controllers.get("login") instanceof LoginController loginController) {
-                        loginController.prefillIdentifier(user == null ? "" : user.getUsername());
-                        loginController.showNotice("Account created! Sign in with your new credentials.", true);
+
+                        loginController.prefillIdentifier(
+                                user == null ? "" : user.getUsername()
+                        );
+
+                        loginController.showNotice(
+                                "Account created! Sign in with your new credentials.",
+                                true
+                        );
                     }
                 });
             }
+
+            // WELCOME CONTROLLER
             if (loadedController instanceof WelcomeViewController welcomeController) {
-                welcomeController.setNavigationHandler(target -> {
-                    sidebarController.selectSection(target);
-                    showScreen(target);
-                    if ("messages".equals(target)
-                            && controllers.get("messages") instanceof MessagesController messagesController) {
-                        messagesController.focusContactInput();
-                    }
-                });
+                welcomeController.setNavigationHandler(this::navigateFromContent);
             }
+            if (loadedController instanceof EmptyStateController emptyStateController) {
+                emptyStateController.setNavigationHandler(this::navigateFromContent);
+            }
+
+            // CALLS CONTROLLER
+            if (loadedController instanceof CallsController callsController) {
+
+                // Appel entrant : amener l'écran Appels au premier plan,
+                // même si l'utilisateur est sur Messages.
+                callsController.setOnCallScreenRequested(
+                        () -> navigateFromContent("calls")
+                );
+
+                // Pastille sur le bouton Appels tant qu'un appel est actif.
+                callsController.setOnCallActiveChanged(
+                        sidebarController::setCallsActive
+                );
+            }
+
+            // PROFILE CONTROLLER
             if (loadedController instanceof ProfileController profileController) {
+
                 profileController.setOnSignOut(this::signOut);
             }
 
-            contentArea.getChildren().setAll(screen);
+            showContent(screen);
 
         } catch (IOException e) {
 
             throw new IllegalStateException(
-                    "Unable to load screen: " + section, e
+                    "Unable to load screen: " + section,
+                    e
             );
         }
     }
 
+    private void navigateFromContent(String target) {
+        sidebarController.selectSection(target);
+        showScreen(target);
+        if ("messages".equals(target)
+                && controllers.get("messages") instanceof MessagesController messagesController) {
+            messagesController.focusContactInput();
+        }
+    }
+
+    private void showContent(Node screen) {
+        contentArea.getChildren().setAll(screen);
+        Motion.fadeIn(screen);
+        if (!Motion.isReducedMotion()) {
+            screen.setTranslateY(6);
+            TranslateTransition slide = new TranslateTransition(Duration.millis(200), screen);
+            slide.setFromY(6);
+            slide.setToY(0);
+            slide.setInterpolator(Interpolator.EASE_OUT);
+            slide.play();
+        }
+    }
+
     private void enterMainApp(com.whatsapp.model.User user) {
-        if (user != null) ChatSession.getInstance().setCurrentUser(user);
+
+        if (user != null) {
+            ChatSession.getInstance().setCurrentUser(user);
+        }
+
         sidebarController.selectSection("messages");
+
+        // Charger le contrôleur des appels dès l'entrée dans l'application.
+        // CallsController enregistre ainsi son listener TCP même si l'utilisateur
+        // reste dans l'écran Messages lorsqu'un appel entrant arrive.
+        showScreen("calls");
+
+        // Revenir immédiatement à l'écran habituel : Messages.
         showScreen("messages");
     }
 
+    // =========================================================
+    // SIGN OUT
+    // =========================================================
+
     private void signOut() {
-        ChatSession.getInstance().setCurrentUser(null);
-        ChatSession.getInstance().getClient().logout();
-        showScreen("login");
+
+        ChatSession session = ChatSession.getInstance();
+
+        // If the server is already disconnected,
+        // clean up the local session.
+        if (!session.getClient().isConnected()) {
+
+            session.setCurrentUser(null);
+
+            showScreen("login");
+
+            return;
+        }
+
+        // Ask the server to disconnect the user.
+        session.getClient().logout().whenComplete((ignored, error) ->
+
+                Platform.runLater(() -> {
+
+                    if (error != null) {
+
+                        Throwable cause = error;
+
+                        while (cause instanceof CompletionException
+                                && cause.getCause() != null) {
+
+                            cause = cause.getCause();
+                        }
+
+                        Alert alert = new Alert(Alert.AlertType.ERROR);
+
+                        alert.setTitle("Logout error");
+
+                        alert.setHeaderText("Unable to sign out");
+
+                        alert.setContentText(
+                                cause.getMessage() == null
+                                        ? "An error occurred while signing out."
+                                        : cause.getMessage()
+                        );
+
+                        alert.showAndWait();
+
+                        return;
+                    }
+
+                    // Server logout succeeded.
+                    session.setCurrentUser(null);
+
+                    showScreen("login");
+                })
+        );
     }
 
     @Override
     public void close() {
+        sidebarController.close();
         controllers.values().forEach(controller -> {
+
             try {
                 controller.close();
+
             } catch (Exception e) {
-                System.err.println("Unable to close screen: " + e.getMessage());
+
+                System.err.println(
+                        "Unable to close screen: " + e.getMessage()
+                );
             }
         });
+
         controllers.clear();
+
         screens.clear();
     }
 }

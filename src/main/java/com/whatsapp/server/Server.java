@@ -2,6 +2,7 @@ package com.whatsapp.server;
 
 import com.whatsapp.dao.UserDAO;
 import com.whatsapp.protocol.Protocol;
+import com.whatsapp.media.WebRtcSignaling;
 import com.whatsapp.repository.ChatRepository;
 
 import java.io.IOException;
@@ -16,6 +17,8 @@ public class Server implements AutoCloseable {
     private final ChatRepository repository;
     private final UserDAO userDAO;
     private final ClientManager clientManager = new ClientManager();
+    private final CallManager callManager = new CallManager();
+    private final WebRtcSignaling webRtcSignaling = new WebRtcSignaling(callManager, clientManager);
     private volatile ServerSocket serverSocket;
     private volatile boolean stopping;
 
@@ -75,7 +78,7 @@ public class Server implements AutoCloseable {
                         break;
                     }
                     socket.setTcpNoDelay(true);
-                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, userDAO);
+                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, userDAO, callManager, webRtcSignaling);
                     clientManager.addClient(handler);
                     Thread.ofVirtual().name("chat-client-" + handler.getClientId()).start(handler);
                 }

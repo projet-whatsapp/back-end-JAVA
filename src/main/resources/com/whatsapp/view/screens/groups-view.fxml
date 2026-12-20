@@ -1,21 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.layout.StackPane?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      xmlns:fx="http://javafx.com/fxml/1"
-      stylesheets="@../styles/app.css"
-      alignment="CENTER"
-      styleClass="screen-placeholder">
-    <VBox styleClass="empty-state-card">
-        <StackPane styleClass="empty-state-icon">
-            <FontIcon iconLiteral="mdi2a-account-group-outline"/>
-        </StackPane>
-        <Label text="No groups yet" styleClass="empty-state-title"/>
-        <Label text="Your group conversations will appear here. Group creation is coming in a future update."
-               styleClass="empty-state-description"/>
+<ScrollPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.whatsapp.controller.EmptyStateController"
+            stylesheets="@../styles/app.css"
+            fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+            styleClass="screen-scroll">
+    <VBox alignment="CENTER" styleClass="screen-scroll-content">
+        <VBox styleClass="empty-state-card">
+            <StackPane styleClass="empty-state-icon">
+                <FontIcon iconLiteral="mdi2a-account-group-outline"/>
+            </StackPane>
+            <Label text="Groups are coming soon" styleClass="empty-state-title"/>
+            <Label text="Your group conversations will appear here once group creation is available. For now, you can chat one-to-one with your contacts."
+                   styleClass="empty-state-description"/>
+            <Label text="Coming in a future update" styleClass="availability-badge"/>
+            <Button text="Back to messages"
+                    onAction="#backToMessages"
+                    styleClass="button-secondary"/>
+        </VBox>
     </VBox>
-</VBox>
+</ScrollPane>
