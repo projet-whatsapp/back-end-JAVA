@@ -570,14 +570,9 @@ public class ChatClient implements AutoCloseable {
         );
     }
 
-    public CompletableFuture<Void> markRead(long conversationId) {
-        return request(
-                "MARK_READ",
-                Map.of("conversationId", conversationId),
-                Object.class
-        ).thenApply(ignored -> null);
+    public CompletableFuture<Void> setViewing(long conversationId) {
+        return request("SET_VIEWING", Map.of("conversationId", conversationId), Object.class).thenApply(ignored -> null);
     }
-
     public CompletableFuture<Void> deleteMessage(long messageId) {
         return request(
                 "DELETE_MESSAGE",

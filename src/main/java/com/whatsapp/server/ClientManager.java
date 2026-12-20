@@ -32,6 +32,16 @@ public class ClientManager {
         repository.setOnline(userId, true);
         client.setUserId(userId);
     }
+    public boolean isOnline(long userId) {
+        return clients.values().stream()
+                .anyMatch(c -> c.getUserId() != null && c.getUserId() == userId);
+    }
+
+    public boolean isViewing(long userId, long conversationId) {
+        return clients.values().stream()
+                .anyMatch(c -> c.getUserId() != null && c.getUserId() == userId
+                        && c.getViewingConversationId() == conversationId);
+    }
 
     /** Detach an authenticated user without closing the TCP connection (LOGOUT). */
     public synchronized void clearUser(ClientHandler client, ChatRepository repository) {
@@ -79,43 +89,16 @@ public class ClientManager {
         }
     }
 
-    /**
-     * Sends an event to all connected clients belonging to a specific user.
-     */
-    public boolean sendToUser(long userId, Envelope event) {
-
-        String frame = Protocol.JSON.toJson(event);
-
-        boolean delivered = false;
-
+    public void publishEvent(String type, Object payload, Set<Long> members) {
+        String frame = Protocol.JSON.toJson(Protocol.Envelope.event(type, payload));
         for (ClientHandler client : clients.values()) {
-
-            if (client.getUserId() != null
-                    && client.getUserId() == userId) {
-
+            if (client.getUserId() != null && members.contains(client.getUserId())) {
                 client.sendMessage(frame);
-                delivered = true;
             }
         }
-
-        return delivered;
     }
 
-
-    public boolean hasOtherSession(ClientHandler currentClient, long userId) {
-        return clients.values().stream()
-                .anyMatch(client -> client != currentClient
-                        && client.getUserId() != null && client.getUserId() == userId);
-    }
-
-    public boolean isOnline(long userId) {
-        return clients.values().stream()
-                .anyMatch(client -> client.getUserId() != null && client.getUserId() == userId);
-    }
-
-    public int getClientCount() {
-        return clients.size();
-    }
+    public int getClientCount() { return clients.size(); }
 
     public void closeAll() {
 

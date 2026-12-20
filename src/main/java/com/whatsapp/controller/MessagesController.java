@@ -36,7 +36,11 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 import org.kordamp.ikonli.javafx.FontIcon;
-
+import com.google.gson.JsonElement;
+import com.whatsapp.model.MessageStatus;
+import com.whatsapp.protocol.Protocol.Envelope;
+import javafx.scene.Scene;
+import javafx.scene.input.MouseEvent;
 import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
@@ -125,13 +129,15 @@ public class MessagesController implements AutoCloseable {
 
     private final ChatSession session = ChatSession.getInstance();
     private final ChatClient client = session.getClient();
-
     private final Consumer<Message> messageListener =
             message -> onFx(() -> receiveMessage(message));
 
     private final Consumer<String> disconnectListener =
             reason -> onFx(() -> disconnected(reason));
 
+
+    private final Consumer<Envelope> eventListener =
+            event -> onFx(() -> handleEvent(event.type(), event.payload()));
     private final PauseTransition feedbackTimer =
             new PauseTransition(Duration.seconds(5));
 
@@ -148,7 +154,9 @@ public class MessagesController implements AutoCloseable {
     private boolean updatingConversations;
 
     private long historyRequest;
-
+    private long openedConversationId;
+    private boolean windowFocused;
+    private long lastViewingSent = -1;
     // =========================================================
     // INITIALIZE
     // =========================================================
@@ -221,45 +229,28 @@ public class MessagesController implements AutoCloseable {
                 if (empty || message == null) return;
 
                 boolean own = session.getCurrentUser() != null
-                        && message.getSenderId()
-                        == session.getCurrentUser().getId();
-
-                String time = message.getSentAt() == null
-                        ? ""
-                        : message.getSentAt().format(TIME_FORMAT);
-
-                String metaText;
-
-                if (own) {
-
-                    String status = switch (
-                            message.getStatus() == null
-                                    ? com.whatsapp.model.MessageStatus.SENT
-                                    : message.getStatus()
-                            ) {
-                        case SENT -> "Sent";
-                        case DELIVERED -> "Delivered";
-                        case READ -> "Read";
-                    };
-
-                    metaText = time.isEmpty()
-                            ? "You"
-                            : time + " · " + status;
-
-                } else {
-
-                    metaText = time.isEmpty()
-                            ? message.getSenderName()
-                            : message.getSenderName() + " · " + time;
-                }
-
-                Label author = new Label(metaText);
+                        && message.getSenderId() == session.getCurrentUser().getId();
+                String time = message.getSentAt() == null ? "" : message.getSentAt().format(TIME_FORMAT);
+                Label author = new Label(own ? "You" : message.getSenderName());
                 author.getStyleClass().add("message-author");
-
+                Label timeLabel = new Label(time);
+                timeLabel.getStyleClass().add("message-author");
+                HBox meta = new HBox(6, author, timeLabel);
+                if (own) {
+                    boolean seen = message.getStatus() == MessageStatus.READ;
+                    boolean delivered = message.getStatus() == MessageStatus.DELIVERED;
+                    Label tick = new Label(seen ? "✓✓" : "✓");
+                    tick.setStyle("-fx-font-weight: bold; -fx-text-fill: " + ((seen || delivered) ? "#34B7F1" : "#8696A0") + ";");
+                    Button delete = new Button();
+                    delete.setGraphic(new FontIcon("mdi2d-delete-outline"));
+                    delete.setStyle("-fx-background-color: transparent; -fx-padding: 0 2 0 2; -fx-cursor: hand;");
+                    delete.setOnAction(e -> deleteMessage(message));
+                    meta.getChildren().addAll(tick, delete);
+                }
                 // ---------- SCRUM-20: voice message bubble ----------
                 if (message.isVoice()) {
 
-                    VBox voiceBubble = new VBox(4, author, voiceViewFor(message));
+                    VBox voiceBubble = new VBox(4, meta, voiceViewFor(message));
 
                     voiceBubble.getStyleClass().addAll(
                             "message-bubble",
@@ -287,7 +278,8 @@ public class MessagesController implements AutoCloseable {
                 content.setPrefRowCount(1);
                 content.getStyleClass().add("message-text-area");
 
-                VBox bubble = new VBox(4, author, content);
+                VBox bubble = new VBox(4, meta, content);
+
 
                 bubble.getStyleClass().addAll(
                         "message-bubble",
@@ -342,6 +334,9 @@ public class MessagesController implements AutoCloseable {
                 )
         );
 
+        conversationList.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> Platform.runLater(this::openActiveConversation));
+        messageList.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> openActiveConversation());
+        messageInput.focusedProperty().addListener((o, was, focused) -> { if (focused) openActiveConversation(); });
         conversationList.getSelectionModel()
                 .selectedItemProperty()
                 .addListener(
@@ -372,12 +367,12 @@ public class MessagesController implements AutoCloseable {
                 event.consume();
             }
         });
-
+        messageList.sceneProperty().addListener((o, oldScene, scene) -> { if (scene != null) hookWindow(scene); });
         installScrollListener();
 
         client.addMessageListener(messageListener);
         client.addDisconnectListener(disconnectListener);
-
+        client.addEventListener(eventListener);
         updateConnectionStatus("Disconnected", "disconnected");
 
         updateControls();
@@ -442,7 +437,6 @@ public class MessagesController implements AutoCloseable {
 
         TargetDataLine line = null;
         File file = null;
-
         try {
 
             AudioFormat format = new AudioFormat(
@@ -452,7 +446,6 @@ public class MessagesController implements AutoCloseable {
                     true,
                     false
             );
-
             DataLine.Info info = new DataLine.Info(
                     TargetDataLine.class,
                     format
@@ -1574,6 +1567,82 @@ public class MessagesController implements AutoCloseable {
 
         updateControls();
     }
+    private void openActiveConversation() {
+        if (activeConversation == null) return;
+        openedConversationId = activeConversation.getId();
+        syncViewing();
+    }
+
+    private void hookWindow(Scene scene) {
+        if (scene.getWindow() != null) hookFocus(scene.getWindow());
+        scene.windowProperty().addListener((o, oldWin, win) -> { if (win != null) hookFocus(win); });
+    }
+
+    private void hookFocus(Window window) {
+        windowFocused = window.isFocused();
+        window.focusedProperty().addListener((o, was, focused) -> {
+            windowFocused = focused;
+            syncViewing();
+        });
+    }
+
+    /** Tells the server whether this user is really looking at the conversation (clicked + window active). */
+    private void syncViewing() {
+        long id = (windowFocused && activeConversation != null && openedConversationId == activeConversation.getId())
+                ? openedConversationId : 0;
+        if (id == lastViewingSent) return;
+        lastViewingSent = id;
+        client.setViewing(id).whenComplete((ok, error) -> {
+            if (error != null) System.err.println("UI: setViewing failed: " + error);
+        });
+    }
+
+    private void handleEvent(String type, JsonElement payload) {
+        if (session.getCurrentUser() == null || payload == null || !payload.isJsonObject()) return;
+        long conversationId = payload.getAsJsonObject().get("conversationId").getAsLong();
+        if (activeConversation == null || activeConversation.getId() != conversationId) return;
+        long me = session.getCurrentUser().getId();
+
+        if ("MESSAGES_READ".equals(type) || "MESSAGES_DELIVERED".equals(type)) {
+            long readerId = payload.getAsJsonObject().get("readerId").getAsLong();
+            if (readerId == me) return;
+            boolean toRead = "MESSAGES_READ".equals(type);
+            boolean changed = false;
+            for (Message m : messageList.getItems()) {
+                if (m.getSenderId() != me) continue;
+                MessageStatus s = m.getStatus();
+                boolean upgrade = toRead ? s != MessageStatus.READ : (s == null || s == MessageStatus.SENT);
+                if (upgrade) {
+                    m.setStatus(toRead ? MessageStatus.READ : MessageStatus.DELIVERED);
+                    changed = true;
+                }
+            }
+            if (changed) messageList.refresh();
+        } else if ("MESSAGE_DELETED".equals(type)) {
+            long messageId = payload.getAsJsonObject().get("messageId").getAsLong();
+            messageList.getItems().removeIf(m -> m.getId() == messageId);
+        }
+    }
+    private void deleteMessage(Message message) {
+        if (activeConversation == null) return;
+
+        client.deleteMessage(message.getId()).whenComplete((ok, error) -> onFx(() -> {
+            if (error != null) {
+                showError(error);
+            } else {
+                messageList.getItems().removeIf(m -> m.getId() == message.getId());
+                showFeedback("Message deleted.", FeedbackBanner.Type.SUCCESS);
+            }
+        }));
+    }
+
+    private void markReadIfOpened(long conversationId) {
+        if (openedConversationId == conversationId && windowFocused) markReadLogged(conversationId);
+    }
+
+    private void markReadLogged(long conversationId) {
+        client.markRead(conversationId);
+    }
 
     // =========================================================
     // CONVERSATIONS
@@ -1586,11 +1655,11 @@ public class MessagesController implements AutoCloseable {
 
         if (contact == null) return;
 
-        complete(
-                client.openDirectConversation(contact.getId()),
-                conversation ->
-                        loadConversations(conversation.getId())
-        );
+        complete(client.openDirectConversation(contact.getId()), conversation -> {
+            openedConversationId = conversation.getId();
+            markReadLogged(conversation.getId());
+            loadConversations(conversation.getId());
+        });
     }
 
     private void loadConversations(long requestedId) {
@@ -1632,7 +1701,6 @@ public class MessagesController implements AutoCloseable {
             );
         });
     }
-
     private void selectConversation(Conversation conversation) {
 
         if (updatingConversations) return;
@@ -1643,6 +1711,7 @@ public class MessagesController implements AutoCloseable {
             disposeVoiceViews();
 
             activeConversation = null;
+            openedConversationId = 0;
 
             conversationTitle.setText("Messages");
 
@@ -1652,6 +1721,7 @@ public class MessagesController implements AutoCloseable {
 
             removeAttachment();
             updateControls();
+            syncViewing();
 
             return;
         }
@@ -1684,6 +1754,7 @@ public class MessagesController implements AutoCloseable {
         updateControls();
 
         loadHistory(conversation);
+        syncViewing();
     }
 
     private void loadHistory(Conversation conversation) {
@@ -1725,11 +1796,10 @@ public class MessagesController implements AutoCloseable {
 
                     scrollToLatest();
 
-                    client.markRead(conversation.getId());
+                    markReadIfOpened(conversation.getId());
                 }
         );
     }
-
     // =========================================================
     // SEND MESSAGE
     // =========================================================
@@ -1891,7 +1961,7 @@ public class MessagesController implements AutoCloseable {
             if (message.getSenderId()
                     != session.getCurrentUser().getId()) {
 
-                client.markRead(message.getConversationId());
+                markReadIfOpened(message.getConversationId());
             }
 
             if (messageList.getItems().stream()
@@ -1930,7 +2000,6 @@ public class MessagesController implements AutoCloseable {
 
         loadConversations(0);
     }
-
     // =========================================================
     // DISCONNECTION
     // =========================================================
@@ -1943,6 +2012,8 @@ public class MessagesController implements AutoCloseable {
         session.setCurrentUser(null);
 
         activeConversation = null;
+        openedConversationId = 0;
+        lastViewingSent = -1;
         historyRequest++;
 
         connecting = false;
@@ -2170,5 +2241,6 @@ public class MessagesController implements AutoCloseable {
 
         client.removeMessageListener(messageListener);
         client.removeDisconnectListener(disconnectListener);
+        client.removeEventListener(eventListener);
     }
 }
