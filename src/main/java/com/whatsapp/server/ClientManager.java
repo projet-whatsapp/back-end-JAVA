@@ -89,16 +89,51 @@ public class ClientManager {
         }
     }
 
-    public void publishEvent(String type, Object payload, Set<Long> members) {
-        String frame = Protocol.JSON.toJson(Protocol.Envelope.event(type, payload));
+    public void publishEvent(
+            String type,
+            Object payload,
+            Set<Long> members
+    ) {
+        String frame = Protocol.JSON.toJson(
+                Protocol.Envelope.event(type, payload)
+        );
+
         for (ClientHandler client : clients.values()) {
-            if (client.getUserId() != null && members.contains(client.getUserId())) {
+            if (client.getUserId() != null
+                    && members.contains(client.getUserId())) {
                 client.sendMessage(frame);
             }
         }
     }
 
-    public int getClientCount() { return clients.size(); }
+    /**
+     * Sends an event to all connected clients belonging to a specific user.
+     */
+    public boolean sendToUser(long userId, Envelope event) {
+        String frame = Protocol.JSON.toJson(event);
+        boolean delivered = false;
+
+        for (ClientHandler client : clients.values()) {
+            if (client.getUserId() != null
+                    && client.getUserId() == userId) {
+                client.sendMessage(frame);
+                delivered = true;
+            }
+        }
+
+        return delivered;
+    }
+
+    public boolean hasOtherSession(ClientHandler currentClient, long userId) {
+        return clients.values().stream()
+                .anyMatch(client -> client != currentClient
+                        && client.getUserId() != null
+                        && client.getUserId() == userId);
+    }
+
+    public int getClientCount() {
+        return clients.size();
+    }
 
     public void closeAll() {
 
@@ -118,3 +153,4 @@ public class ClientManager {
         }
     }
 }
+

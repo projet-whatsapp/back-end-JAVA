@@ -189,6 +189,11 @@ public class AttachmentRepository {
         attachment.setMessageId(result.getLong("message_id"));
         attachment.setFileName(result.getString("file_name"));
         attachment.setFilePath(result.getString("file_path"));
+        attachment.setStoredName(
+                java.nio.file.Path.of(attachment.getFilePath())
+                        .getFileName()
+                        .toString()
+        );
 
         attachment.setFileType(
                 FileType.valueOf(result.getString("file_type"))

@@ -92,9 +92,9 @@ public class Server implements AutoCloseable {
                     }
                     socket.setTcpNoDelay(true);
                     ClientHandler handler = new ClientHandler(
-                            socket, clientManager, repository, userDAO, mediaStorageDirectory
-                    );                    clientManager.addClient(handler);
-                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, userDAO, callManager, webRtcSignaling);
+                            socket, clientManager, repository, userDAO,
+                            callManager, webRtcSignaling, mediaStorageDirectory
+                    );
                     clientManager.addClient(handler);
                     Thread.ofVirtual().name("chat-client-" + handler.getClientId()).start(handler);
                 }

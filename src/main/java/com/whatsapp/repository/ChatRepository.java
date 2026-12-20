@@ -22,8 +22,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import com.whatsapp.model.FileType;
-import com.whatsapp.model.Attachment;
-import com.whatsapp.model.FileType;
 /** Database operations used by the socket server. No JDBC work belongs on the UI thread. */
 public class ChatRepository {
     private static final String USER_COLUMNS = "u.id, u.username, u.full_name, u.phone_number, "
