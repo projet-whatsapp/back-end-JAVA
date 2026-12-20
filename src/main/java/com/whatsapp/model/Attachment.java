@@ -12,6 +12,7 @@ public class Attachment {
     private long id;
     private long messageId;
     private String fileName;
+    private String storedName;
     private String filePath;
     private FileType fileType;
     private String mimeType;

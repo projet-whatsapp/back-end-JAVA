@@ -9,13 +9,16 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.Objects;
-
+import java.nio.file.Path;
 public class Server implements AutoCloseable {
     private final String bindHost;
     private final int port;
     private final ChatRepository repository;
     private final UserDAO userDAO;
     private final ClientManager clientManager = new ClientManager();
+    private MediaTransferServer mediaTransferServer;
+    private final Path mediaStorageDirectory =
+            Path.of("uploads").toAbsolutePath().normalize();
     private volatile ServerSocket serverSocket;
     private volatile boolean stopping;
 
@@ -23,6 +26,9 @@ public class Server implements AutoCloseable {
         this(Protocol.setting("chat.server.bind", "CHAT_SERVER_BIND", "127.0.0.1"),
                 Integer.parseInt(Protocol.setting("chat.server.port", "CHAT_SERVER_PORT", "5000")),
                 new ChatRepository());
+
+        this.mediaTransferServer =
+                new MediaTransferServer(5001, mediaStorageDirectory);
     }
 
     public Server(int port, ChatRepository repository) {
@@ -66,6 +72,13 @@ public class Server implements AutoCloseable {
             }
         }
         System.out.println("Chat server listening on " + bindHost + ":" + getPort());
+        if (mediaTransferServer != null) {
+            try {
+                mediaTransferServer.start();
+            } catch (IOException exception) {
+                throw new IllegalStateException("Cannot start media server.", exception);
+            }
+        }
         try {
             while (!stopping) {
                 Socket socket = serverSocket.accept();
@@ -75,8 +88,9 @@ public class Server implements AutoCloseable {
                         break;
                     }
                     socket.setTcpNoDelay(true);
-                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, userDAO);
-                    clientManager.addClient(handler);
+                    ClientHandler handler = new ClientHandler(
+                            socket, clientManager, repository, userDAO, mediaStorageDirectory
+                    );                    clientManager.addClient(handler);
                     Thread.ofVirtual().name("chat-client-" + handler.getClientId()).start(handler);
                 }
             }
@@ -92,6 +106,11 @@ public class Server implements AutoCloseable {
 
     public synchronized void stop() {
         stopping = true;
+
+        if (mediaTransferServer != null) {
+            mediaTransferServer.close();
+        }
+
         if (serverSocket != null) {
             try { serverSocket.close(); } catch (IOException ignored) { }
         }

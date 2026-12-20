@@ -18,4 +18,7 @@ public class Message {
     private LocalDateTime sentAt;
     private LocalDateTime deliveredAt;
     private LocalDateTime readAt;
+
+    // Media attachment
+    private Attachment attachment;
 }

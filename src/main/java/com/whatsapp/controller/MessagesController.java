@@ -37,12 +37,21 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
 import javafx.scene.media.MediaView;
+import com.whatsapp.model.FileType;
+import com.whatsapp.model.Attachment;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import javafx.scene.Scene;
+import javafx.stage.Stage;
+import javafx.scene.control.ScrollPane;
 
 public class MessagesController implements AutoCloseable {
     private static final double BUBBLE_WIDTH_RATIO = 0.72;
     private static final double NEAR_BOTTOM_THRESHOLD = 24;
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("dd MMM HH:mm");
-
+    private final Map<String, File> downloadedMedia = new ConcurrentHashMap<>();
     @FXML private ComboBox<User> userSelector;
     @FXML private ComboBox<User> contactSelector;
     @FXML private ListView<Conversation> conversationList;
@@ -146,24 +155,45 @@ public class MessagesController implements AutoCloseable {
                 author.getStyleClass().add("message-author");
 
                 String text = message.getContent() == null ? "" : message.getContent();
-                TextArea content = new TextArea(text);
-                content.setEditable(false);
-                content.setWrapText(true);
-                content.getStyleClass().add("message-text-area");
 
-                VBox bubble = new VBox(4, author, content);
+                Attachment attachment = message.getAttachment();
+
+                Node messageContent;
+
+                if (attachment != null) {
+                    messageContent = createAttachmentContent(attachment);
+                } else {
+                    TextArea content = new TextArea(text);
+                    content.setEditable(false);
+                    content.setWrapText(true);
+                    content.getStyleClass().add("message-text-area");
+
+                    messageContent = content;
+                }
+
+                VBox bubble = new VBox(4, author, messageContent);
                 bubble.getStyleClass().addAll("message-bubble", own ? "own-message" : "received-message");
 
                 HBox row = new HBox(bubble);
                 row.getStyleClass().addAll("message-row", own ? "own-row" : "received-row");
 
-                double maxBubbleWidth = Math.max(220, messageList.getWidth() * BUBBLE_WIDTH_RATIO);
-                layoutMessageContent(content, text, maxBubbleWidth - 28);
-                Platform.runLater(() -> {
-                    if (getGraphic() == row && messageList.getWidth() > 0) {
-                        layoutMessageContent(content, text, messageList.getWidth() * BUBBLE_WIDTH_RATIO - 28);
-                    }
-                });
+                if (attachment == null && messageContent instanceof TextArea content) {
+                    double maxBubbleWidth = Math.max(
+                            220, messageList.getWidth() * BUBBLE_WIDTH_RATIO
+                    );
+
+                    layoutMessageContent(content, text, maxBubbleWidth - 28);
+
+                    Platform.runLater(() -> {
+                        if (getGraphic() == row && messageList.getWidth() > 0) {
+                            layoutMessageContent(
+                                    content,
+                                    text,
+                                    messageList.getWidth() * BUBBLE_WIDTH_RATIO - 28
+                            );
+                        }
+                    });
+                }
                 setGraphic(row);
             }
         });
@@ -382,6 +412,7 @@ public class MessagesController implements AutoCloseable {
 
         if (file != null) {
             displaySelectedFile(file);
+            updateControls();
         }
     }
 
@@ -558,6 +589,8 @@ public class MessagesController implements AutoCloseable {
         attachmentPreview.getChildren().clear();
         attachmentPreview.setVisible(false);
         attachmentPreview.setManaged(false);
+        updateControls();
+
     }
 
     private String validateContact(String identifier) {
@@ -637,24 +670,77 @@ public class MessagesController implements AutoCloseable {
 
     @FXML
     private void sendMessage() {
-        if (activeConversation == null || sending || messageInput.getText().isBlank()) return;
+        if (activeConversation == null || sending) return;
+
+        // Ila kayn fichier, nsiftouh
+        if (selectedFile != null) {
+            File file = selectedFile;
+
+            String name = file.getName().toLowerCase();
+            FileType fileType;
+
+            if (name.matches(".*\\.(png|jpg|jpeg|gif|webp)$")) {
+                fileType = FileType.IMAGE;
+            } else if (name.matches(".*\\.(mp4|avi|mov|mkv)$")) {
+                fileType = FileType.VIDEO;
+            } else {
+                fileType = FileType.FILE;
+            }
+
+            long conversationId = activeConversation.getId();
+
+            sending = true;
+            updateControls();
+
+            client.sendAttachment(conversationId, file, fileType)
+                    .whenComplete((message, error) -> onFx(() -> {
+                        sending = false;
+
+                        if (error != null) {
+                            showError(error);
+                        } else {
+                            removeAttachment();
+                            receiveMessage(message);
+                            showFeedback("File sent successfully.", FeedbackType.SUCCESS);
+                        }
+
+                        updateControls();
+                    }));
+
+            return;
+        }
+
+        // Ila ma kaynch fichier, nsifto texte
+        if (messageInput.getText().isBlank()) return;
+
         String content = messageInput.getText();
+
         if (content.length() > 10000) {
             showFeedback("Messages can contain at most 10,000 characters.", FeedbackType.ERROR);
             return;
         }
+
         long conversationId = activeConversation.getId();
+
         sending = true;
         updateControls();
+
         client.sendMessage(conversationId, content).whenComplete((message, error) -> onFx(() -> {
             sending = false;
-            if (error != null) showError(error);
-            else {
-                if (activeConversation != null && activeConversation.getId() == conversationId
-                        && messageInput.getText().equals(content)) messageInput.clear();
+
+            if (error != null) {
+                showError(error);
+            } else {
+                if (activeConversation != null
+                        && activeConversation.getId() == conversationId
+                        && messageInput.getText().equals(content)) {
+                    messageInput.clear();
+                }
+
                 receiveMessage(message);
                 showFeedback("Message saved and sent.", FeedbackType.SUCCESS);
             }
+
             updateControls();
         }));
     }
@@ -775,7 +861,8 @@ public class MessagesController implements AutoCloseable {
         addContactButton.setDisable(!selected || contactInput.getText().isBlank());
         openChatButton.setDisable(!selected || contactSelector.getValue() == null);
         messageInput.setDisable(!selected || activeConversation == null || sending);
-        sendButton.setDisable(!selected || activeConversation == null || sending || messageInput.getText().isBlank());
+        sendButton.setDisable(!selected || activeConversation == null || sending
+                || (messageInput.getText().isBlank() && selectedFile == null));
     }
 
     private <T> void complete(CompletableFuture<T> future, Consumer<T> action) {
@@ -798,6 +885,216 @@ public class MessagesController implements AutoCloseable {
     private void onFx(Runnable action) {
         Platform.runLater(() -> { if (!closed) action.run(); });
     }
+
+    private Node createAttachmentContent(Attachment attachment) {
+        VBox container = new VBox(8);
+        container.setStyle(
+                "-fx-background-color: white; -fx-background-radius: 10;"
+                        + "-fx-padding: 10;"
+        );
+
+        Label fileName = new Label(attachment.getFileName());
+        fileName.setWrapText(true);
+        fileName.setStyle("-fx-text-fill: #222; -fx-font-weight: bold;");
+
+        Button downloadButton = new Button("Download");
+
+        downloadButton.setOnAction(event -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setInitialFileName(attachment.getFileName());
+
+            File destination = chooser.showSaveDialog(
+                    messageList.getScene().getWindow()
+            );
+
+            if (destination == null) return;
+
+            client.downloadAttachment(
+                    attachment.getStoredName(), destination
+            ).exceptionally(ex -> {
+                Platform.runLater(() -> showError(ex));
+                return null;
+            });
+        });
+
+        FileType type = attachment.getFileType();
+
+        // Document: white card + filename + Download
+        if (type == FileType.FILE) {
+            container.getChildren().addAll(fileName, downloadButton);
+            return container;
+        }
+
+        // Image and video: download automatically for preview
+        String storedName = attachment.getStoredName();
+
+        if (storedName == null || storedName.isBlank()) {
+            container.getChildren().addAll(
+                    fileName, new Label("Media unavailable")
+            );
+            return container;
+        }
+
+        File cachedFile = downloadedMedia.get(storedName);
+
+        if (cachedFile != null && cachedFile.exists()) {
+            displayDownloadedMedia(
+                    container, attachment, cachedFile, downloadButton
+            );
+            return container;
+        }
+
+        Label loading = new Label("Loading media...");
+        container.getChildren().addAll(fileName, loading, downloadButton);
+
+        try {
+            Path cacheDirectory = Path.of(
+                    System.getProperty("java.io.tmpdir"),
+                    "whatsapp-media"
+            );
+
+            Files.createDirectories(cacheDirectory);
+
+            File destination = cacheDirectory.resolve(storedName).toFile();
+
+            client.downloadAttachment(storedName, destination)
+                    .whenComplete((file, error) -> Platform.runLater(() -> {
+                        if (closed) return;
+
+                        container.getChildren().remove(loading);
+
+                        if (error != null) {
+                            container.getChildren().add(
+                                    new Label("Media download failed")
+                            );
+                            return;
+                        }
+
+                        downloadedMedia.put(storedName, file);
+
+                        displayDownloadedMedia(
+                                container, attachment, file, downloadButton
+                        );
+                    }));
+
+        } catch (Exception ex) {
+            container.getChildren().remove(loading);
+            container.getChildren().add(
+                    new Label("Cannot load media")
+            );
+        }
+
+        return container;
+    }
+
+    private void displayDownloadedMedia(
+            VBox container,
+            Attachment attachment,
+            File file,
+            Button downloadButton) {
+
+        if (attachment.getFileType() == FileType.IMAGE) {
+            Image image = new Image(file.toURI().toString());
+
+            ImageView imageView = new ImageView(image);
+            imageView.setPreserveRatio(true);
+            imageView.setFitWidth(220);
+            imageView.setFitHeight(170);
+
+            // One click opens the image
+            imageView.setOnMouseClicked(event ->
+                    openMediaWindow(attachment.getFileName(), imageView, null)
+            );
+
+            container.getChildren().addAll(imageView, downloadButton);
+
+        } else if (attachment.getFileType() == FileType.VIDEO) {
+            Media media = new Media(file.toURI().toString());
+            MediaPlayer player = new MediaPlayer(media);
+
+            MediaView video = new MediaView(player);
+            video.setFitWidth(220);
+            video.setFitHeight(150);
+            video.setPreserveRatio(true);
+
+            // One click opens the video
+            video.setOnMouseClicked(event ->
+                    openMediaWindow(attachment.getFileName(), null, file)
+            );
+
+            container.getChildren().addAll(video, downloadButton);
+        }
+    }
+
+    private void openMediaWindow(
+            String title,
+            ImageView imageView,
+            File videoFile) {
+
+        Stage stage = new Stage();
+        stage.setTitle(title);
+
+        Button closeButton = new Button("X");
+
+        VBox content = new VBox(12);
+        content.setAlignment(Pos.CENTER);
+        content.setStyle(
+                "-fx-background-color: #202020; -fx-padding: 15;"
+        );
+
+        if (imageView != null) {
+            ImageView largeImage = new ImageView(imageView.getImage());
+            largeImage.setPreserveRatio(true);
+            largeImage.setFitWidth(650);
+            largeImage.setFitHeight(450);
+
+            closeButton.setOnAction(event -> stage.close());
+
+            content.getChildren().addAll(closeButton, largeImage);
+
+        } else if (videoFile != null) {
+            MediaPlayer largePlayer = new MediaPlayer(
+                    new Media(videoFile.toURI().toString())
+            );
+
+            MediaView largeVideo = new MediaView(largePlayer);
+            largeVideo.setPreserveRatio(true);
+            largeVideo.setFitWidth(650);
+            largeVideo.setFitHeight(400);
+
+            Button playButton = new Button("▶");
+            playButton.setOnAction(event -> largePlayer.play());
+
+            Button pauseButton = new Button("⏸");
+            pauseButton.setOnAction(event -> largePlayer.pause());
+
+            closeButton.setOnAction(event -> {
+                largePlayer.stop();
+                largePlayer.dispose();
+                stage.close();
+            });
+
+            HBox controls = new HBox(15, playButton, pauseButton);
+            controls.setAlignment(Pos.CENTER);
+
+            content.getChildren().addAll(
+                    closeButton, largeVideo, controls
+            );
+        }
+
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setFitToHeight(true);
+
+        stage.setScene(new Scene(scrollPane, 720, 540));
+        stage.setOnCloseRequest(event -> {
+            if (videoFile != null) {
+                // Stop video when window is closed
+            }
+        });
+        stage.show();
+    }
+
 
     @Override
     public void close() {

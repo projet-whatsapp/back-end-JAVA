@@ -19,12 +19,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-
+import com.whatsapp.model.FileType;
+import com.whatsapp.model.Attachment;
+import com.whatsapp.model.FileType;
 /** Database operations used by the socket server. No JDBC work belongs on the UI thread. */
 public class ChatRepository {
     private static final String USER_COLUMNS = "u.id, u.username, u.full_name, u.phone_number, "
             + "u.profile_picture, u.is_online, u.last_seen, u.created_at";
-    private static final String MESSAGE_COLUMNS = "m.*, u.full_name AS sender_name";
+    private static final String MESSAGE_COLUMNS =
+            "m.*, u.full_name AS sender_name, "
+                    + "a.id AS attachment_id, "
+                    + "a.file_name, a.file_path, a.file_type, "
+                    + "a.mime_type, a.file_size, a.uploaded_at";
     public static final int MAX_MESSAGE_LENGTH = 10000;
     public static final int HISTORY_LIMIT = 200;
 
@@ -194,7 +200,9 @@ public class ChatRepository {
         try (Connection connection = connections.open()) {
             requireMember(connection, userId, conversationId);
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT " + MESSAGE_COLUMNS + " FROM messages m JOIN users u ON u.id = m.sender_id "
+                    "SELECT " + MESSAGE_COLUMNS + " FROM messages m "
+                            + "JOIN users u ON u.id = m.sender_id "
+                            + "LEFT JOIN attachments a ON a.message_id = m.id "
                             + "WHERE m.conversation_id = ? ORDER BY m.id DESC LIMIT ?")) {
                 statement.setLong(1, conversationId);
                 statement.setInt(2, HISTORY_LIMIT);
@@ -237,7 +245,9 @@ public class ChatRepository {
                 }
                 Message message;
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "SELECT " + MESSAGE_COLUMNS + " FROM messages m JOIN users u ON u.id = m.sender_id "
+                        "SELECT " + MESSAGE_COLUMNS + " FROM messages m "
+                                + "JOIN users u ON u.id = m.sender_id "
+                                + "LEFT JOIN attachments a ON a.message_id = m.id "
                                 + "WHERE m.id = ?")) {
                     statement.setLong(1, messageId);
                     try (ResultSet result = statement.executeQuery()) {
@@ -255,7 +265,104 @@ public class ChatRepository {
             }
         }
     }
+    public Message  saveAttachment(
+            long userId,
+            long conversationId,
+            String content,
+            String fileName,
+            String filePath,
+            FileType fileType,
+            String mimeType,
+            long fileSize
+    ) throws SQLException {
 
+        requireId(userId);
+        requireId(conversationId);
+
+        String safeName = requiredText(fileName, "File name", 255);
+        String safePath = requiredText(filePath, "File path", 500);
+
+        if (fileType == null || fileType == FileType.AUDIO) {
+            throw new IllegalArgumentException("Only images, videos and documents are supported.");
+        }
+
+        if (fileSize <= 0) {
+            throw new IllegalArgumentException("Invalid file size.");
+        }
+
+        try (Connection connection = connections.open()) {
+            connection.setAutoCommit(false);
+
+            try {
+                requireMember(connection, userId, conversationId);
+
+                long messageId;
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO messages (conversation_id, sender_id, content, status) "
+                                + "VALUES (?, ?, ?, 'SENT')",
+                        Statement.RETURN_GENERATED_KEYS)) {
+
+                    statement.setLong(1, conversationId);
+                    statement.setLong(2, userId);
+                    statement.setString(3, content == null || content.isBlank()
+                            ? safeName : content);
+
+                    statement.executeUpdate();
+                    messageId = generatedId(statement);
+                }
+
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO attachments "
+                                + "(message_id, file_name, file_path, file_type, mime_type, file_size) "
+                                + "VALUES (?, ?, ?, ?, ?, ?)",
+                        Statement.RETURN_GENERATED_KEYS)) {
+
+                    statement.setLong(1, messageId);
+                    statement.setString(2, safeName);
+                    statement.setString(3, safePath);
+                    statement.setString(4, fileType.name());
+                    statement.setString(5, mimeType);
+                    statement.setLong(6, fileSize);
+
+                    statement.executeUpdate();
+                }
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?")) {
+                    statement.setLong(1, conversationId);
+                    statement.executeUpdate();
+                }
+
+                Message message;
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT " + MESSAGE_COLUMNS + " FROM messages m "
+                                + "JOIN users u ON u.id = m.sender_id "
+                                + "LEFT JOIN attachments a ON a.message_id = m.id "
+                                + "WHERE m.id = ?")) {
+
+                    statement.setLong(1, messageId);
+
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (!result.next()) {
+                            throw new SQLException("The attachment message could not be retrieved.");
+                        }
+
+                        message = readMessage(result);
+                    }
+                }
+
+                connection.commit();
+                return message;
+
+            } catch (SQLException | RuntimeException e) {
+                rollback(connection, e);
+                throw e;
+            }
+        }
+    }
     /** Server-internal routing information; client requests must first validate membership. */
     public Set<Long> memberIds(long conversationId) throws SQLException {
         requireId(conversationId);
@@ -361,6 +468,31 @@ public class ChatRepository {
         message.setSentAt(dateTime(result, "sent_at"));
         message.setDeliveredAt(dateTime(result, "delivered_at"));
         message.setReadAt(dateTime(result, "read_at"));
+        long attachmentId = result.getLong("attachment_id");
+
+        if (!result.wasNull()) {
+            Attachment attachment = new Attachment();
+            attachment.setId(attachmentId);
+            attachment.setMessageId(message.getId());
+            attachment.setFileName(result.getString("file_name"));
+            attachment.setFilePath(result.getString("file_path"));
+            attachment.setStoredName(
+                    java.nio.file.Path.of(attachment.getFilePath())
+                            .getFileName()
+                            .toString()
+            );
+            attachment.setFileType(
+                    FileType.valueOf(result.getString("file_type"))
+            );
+            attachment.setMimeType(result.getString("mime_type"));
+
+            long fileSize = result.getLong("file_size");
+            attachment.setFileSize(result.wasNull() ? null : fileSize);
+
+            attachment.setUploadedAt(dateTime(result, "uploaded_at"));
+
+            message.setAttachment(attachment);
+        }
         return message;
     }
 

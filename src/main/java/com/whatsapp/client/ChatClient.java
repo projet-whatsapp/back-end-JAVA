@@ -28,6 +28,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.nio.file.Files;
+import com.whatsapp.model.FileType;
 
 /** Asynchronous socket gateway. UI listeners dispatch their updates onto the JavaFX thread. */
 public class ChatClient implements AutoCloseable {
@@ -36,6 +41,7 @@ public class ChatClient implements AutoCloseable {
     private static final Type MESSAGES = new TypeToken<List<Message>>() { }.getType();
     private final String host;
     private final int port;
+    private static final int MEDIA_PORT = 5001;
     private final Object lifecycleLock = new Object();
     private final ExecutorService writerExecutor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "chat-client-writer");
@@ -204,7 +210,145 @@ public class ChatClient implements AutoCloseable {
         return request("SEND_MESSAGE", Map.of("conversationId", conversationId, "content", Objects.requireNonNull(content)), Message.class);
     }
 
+    public CompletableFuture<Message> sendAttachment(
+            long conversationId, File file, FileType fileType) {
 
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Objects.requireNonNull(file);
+                Objects.requireNonNull(fileType);
+
+                if (!file.isFile() || !file.canRead()) {
+                    throw new IOException("File not found or cannot be read.");
+                }
+
+                if (fileType != FileType.IMAGE
+                        && fileType != FileType.VIDEO
+                        && fileType != FileType.FILE) {
+                    throw new IllegalArgumentException("Unsupported file type.");
+                }
+
+                long fileSize = file.length();
+
+                if (fileSize <= 0 || fileSize > 100L * 1024 * 1024) {
+                    throw new IOException("File size must be between 1 byte and 100 MB.");
+                }
+
+                String storedName;
+
+                try (Socket mediaSocket = new Socket()) {
+                    mediaSocket.connect(new InetSocketAddress(host, MEDIA_PORT), 5000);
+                    mediaSocket.setSoTimeout(30000);
+
+                    try (DataOutputStream output =
+                                 new DataOutputStream(mediaSocket.getOutputStream());
+                         DataInputStream input =
+                                 new DataInputStream(mediaSocket.getInputStream())) {
+
+                        output.writeUTF(file.getName());
+                        output.writeUTF(fileType.name());
+                        output.writeLong(fileSize);
+
+                        Files.copy(file.toPath(), output);
+                        output.flush();
+
+                        String status = input.readUTF();
+
+                        if (!"SUCCESS".equals(status)) {
+                            throw new IOException("Media upload failed.");
+                        }
+
+                        storedName = input.readUTF();
+                    }
+                }
+
+                String mimeType = Files.probeContentType(file.toPath());
+
+                if (mimeType == null) {
+                    mimeType = "application/octet-stream";
+                }
+
+                return Map.of(
+                        "conversationId", conversationId,
+                        "fileName", file.getName(),
+                        "storedName", storedName,
+                        "fileType", fileType.name(),
+                        "mimeType", mimeType,
+                        "fileSize", fileSize
+                );
+
+            } catch (IOException exception) {
+                throw new java.util.concurrent.CompletionException(exception);
+            }
+        }).thenCompose(payload ->
+                request("SEND_ATTACHMENT", payload, Message.class)
+        );
+    }
+    public CompletableFuture<File> downloadAttachment(
+            String storedName, File destination) {
+
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Objects.requireNonNull(storedName);
+                Objects.requireNonNull(destination);
+
+                try (Socket mediaSocket = new Socket()) {
+                    mediaSocket.connect(
+                            new InetSocketAddress(host, MEDIA_PORT), 5000
+                    );
+                    mediaSocket.setSoTimeout(30000);
+
+                    try (DataOutputStream output =
+                                 new DataOutputStream(mediaSocket.getOutputStream());
+                         DataInputStream input =
+                                 new DataInputStream(mediaSocket.getInputStream())) {
+
+                        output.writeUTF("DOWNLOAD");
+                        output.writeUTF(storedName);
+                        output.flush();
+
+                        String status = input.readUTF();
+
+                        if (!"SUCCESS".equals(status)) {
+                            throw new IOException("Download failed.");
+                        }
+
+                        long size = input.readLong();
+
+                        if (size <= 0 || size > 100L * 1024 * 1024) {
+                            throw new IOException("Invalid file size.");
+                        }
+
+                        try (var fileOutput =
+                                     Files.newOutputStream(destination.toPath())) {
+
+                            byte[] buffer = new byte[8192];
+                            long remaining = size;
+
+                            while (remaining > 0) {
+                                int count = input.read(
+                                        buffer, 0,
+                                        (int) Math.min(buffer.length, remaining)
+                                );
+
+                                if (count == -1) {
+                                    throw new IOException("Incomplete download.");
+                                }
+
+                                fileOutput.write(buffer, 0, count);
+                                remaining -= count;
+                            }
+                        }
+                    }
+                }
+
+                return destination;
+
+            } catch (IOException exception) {
+                throw new java.util.concurrent.CompletionException(exception);
+            }
+        });
+    }
     public void addMessageListener(Consumer<Message> listener) { messageListeners.add(Objects.requireNonNull(listener)); }
     public CompletableFuture<Void> markRead(long conversationId) {
         return request("MARK_READ", Map.of("conversationId", conversationId), Object.class).thenApply(ignored -> null);
