@@ -2,26 +2,60 @@
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+<VBox xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="com.whatsapp.controller.ProfileController"
       stylesheets="@../styles/app.css"
       alignment="CENTER"
       styleClass="screen-placeholder">
-    <VBox styleClass="profile-card">
+
+    <VBox styleClass="profile-card" alignment="TOP_CENTER" spacing="18">
+
         <StackPane styleClass="profile-avatar">
             <FontIcon iconLiteral="mdi2a-account-circle-outline"/>
         </StackPane>
-        <Label fx:id="nameLabel" styleClass="profile-name" wrapText="true"/>
-        <Label fx:id="usernameLabel" styleClass="profile-username"/>
-        <VBox fx:id="detailsBox" styleClass="profile-details">
-            <Label text="Phone number" styleClass="profile-detail-label"/>
-            <Label fx:id="phoneLabel" styleClass="profile-detail-value"/>
+
+        <VBox alignment="CENTER" spacing="2">
+            <Label fx:id="nameLabel" text="My Profile"
+                   styleClass="profile-name" wrapText="true"/>
+            <Label fx:id="usernameLabel" styleClass="profile-username"/>
         </VBox>
-        <Button fx:id="signOutButton" text="Back to sign in" onAction="#signOut"
-                styleClass="profile-sign-out" maxWidth="Infinity"/>
+
+        <VBox styleClass="profile-form" spacing="14" maxWidth="300">
+            <VBox spacing="6">
+                <Label text="Full name" styleClass="field-label"/>
+                <TextField fx:id="fullNameField" promptText="Enter your full name"/>
+            </VBox>
+            <VBox spacing="6">
+                <Label text="Username" styleClass="field-label"/>
+                <TextField fx:id="usernameField" promptText="Enter your username"/>
+            </VBox>
+            <VBox spacing="6">
+                <Label text="Phone number" styleClass="field-label"/>
+                <TextField fx:id="phoneNumberField" promptText="10 digits"/>
+            </VBox>
+        </VBox>
+
+        <!-- Message : caché tant qu'il est vide -->
+        <HBox fx:id="statusBox" styleClass="profile-feedback"
+              alignment="CENTER_LEFT" spacing="10" maxWidth="300"
+              visible="false" managed="false">
+            <FontIcon fx:id="statusIcon"/>
+            <Label fx:id="statusLabel" styleClass="feedback-label" wrapText="true"/>
+        </HBox>
+
+        <VBox spacing="10" maxWidth="300">
+            <Button fx:id="saveButton" text="Save changes" onAction="#saveProfile"
+                    maxWidth="Infinity" styleClass="profile-save"/>
+            <Button fx:id="signOutButton" text="Back to sign in" onAction="#signOut"
+                    maxWidth="Infinity" styleClass="profile-sign-out"/>
+        </VBox>
+
     </VBox>
 </VBox>

@@ -38,6 +38,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final ChatRepository repository;
     private final CallManager callManager;
     private final WebRtcSignaling webRtcSignaling;
+    private final UserDAO userDAO;
 
     private final MessageRepository messageRepository = new MessageRepository();
     private final ConversationRepository conversationRepository = new ConversationRepository();
@@ -45,8 +46,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final UUID clientId = UUID.randomUUID();
     private final Object writeLock = new Object();
     private final CountDownLatch finished = new CountDownLatch(1);
-
-    private final UserDAO userDAO = new UserDAO();
 
     private BufferedWriter output;
     private volatile Long userId;
@@ -78,6 +77,17 @@ public class ClientHandler implements Runnable, AutoCloseable {
         this.webRtcSignaling = webRtcSignaling != null
                 ? webRtcSignaling
                 : new WebRtcSignaling(callManager, clientManager);
+    public ClientHandler(Socket socket, ClientManager clientManager,
+                         ChatRepository repository) {
+        this(socket, clientManager, repository, new UserDAO());
+    }
+
+    public ClientHandler(Socket socket, ClientManager clientManager,
+                         ChatRepository repository, UserDAO userDAO) {
+        this.socket = socket;
+        this.clientManager = clientManager;
+        this.repository = repository;
+        this.userDAO = userDAO;
     }
 
     public UUID getClientId() {
@@ -180,6 +190,161 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 finished.countDown();
             }
         }
+    }
+
+    // Authentification JSON
+    private User login(JsonObject payload) {
+
+        if (authenticatedUser != null) {
+            throw new IllegalStateException(
+                    "This connection is already authenticated.");
+        }
+
+        String identifier = requiredString(payload, "identifier");
+        String password = requiredString(payload, "password");
+
+        if (identifier.matches(".*\\d.*")
+                && !identifier.matches("\\d{10}")) {
+            throw new IllegalArgumentException(
+                    "Le numéro de téléphone doit contenir exactement 10 chiffres.");
+        }
+
+        User user = userDAO.authenticateByIdentifier(identifier, password);
+
+        if (user == null) {
+            throw new IllegalArgumentException(
+                    "Wrong phone number, username, or password.");
+        }
+
+        authenticatedUser = user;
+        userId = user.getId();
+
+        userDAO.updateUserStatus(user.getId(), true);
+
+        System.out.println("Authenticated user: " + user.getUsername());
+
+        return sanitize(user);
+    }
+
+    // Inscription sans authentification automatique
+    private User register(JsonObject payload) {
+
+        if (authenticatedUser != null) {
+            throw new IllegalStateException(
+                    "This connection is already authenticated.");
+        }
+
+        String fullName = requiredString(payload, "fullName");
+        String username = requiredString(payload, "username");
+        String phoneNumber = requiredString(payload, "phoneNumber");
+        String password = requiredString(payload, "password");
+
+        if (!phoneNumber.matches("\\d{10}")) {
+            throw new IllegalArgumentException(
+                    "Le numéro de téléphone doit contenir exactement 10 chiffres.");
+        }
+
+        if (password.length() < 8) {
+            throw new IllegalArgumentException(
+                    "The password must contain at least 8 characters.");
+        }
+
+        if (userDAO.findByPhoneNumber(phoneNumber) != null) {
+            throw new IllegalArgumentException(
+                    "That phone number is already registered.");
+        }
+
+        if (userDAO.findByUsername(username) != null) {
+            throw new IllegalArgumentException(
+                    "That username is already taken.");
+        }
+
+        User user = new User(username, fullName, phoneNumber, password);
+
+        if (!userDAO.addUser(user)) {
+            throw new IllegalArgumentException(
+                    "The account could not be created.");
+        }
+
+        User registered = userDAO.findByPhoneNumber(phoneNumber);
+
+        if (registered == null) {
+            throw new IllegalStateException(
+                    "The account was created but could not be retrieved.");
+        }
+
+        userDAO.updateUserStatus(registered.getId(), false);
+
+        System.out.println("Registered user: " + registered.getUsername());
+
+        return sanitize(registered);
+    }
+
+    // Déconnexion
+    private Void logout() {
+
+        User user = authenticatedUser;
+
+        if (user != null) {
+            userDAO.updateUserStatus(user.getId(), false);
+
+            authenticatedUser = null;
+            userId = null;
+        }
+
+        return null;
+    }
+
+    // Mise à jour du profil
+    private User updateProfile(JsonObject payload) {
+
+        if (authenticatedUser == null) {
+            throw new IllegalStateException(
+                    "You must be logged in to update your profile.");
+        }
+
+        String username = requiredString(payload, "username");
+        String fullName = requiredString(payload, "fullName");
+        String phoneNumber = requiredString(payload, "phoneNumber");
+
+        if (!phoneNumber.matches("\\d{10}")) {
+            throw new IllegalArgumentException(
+                    "Le numéro de téléphone doit contenir exactement 10 chiffres.");
+        }
+
+        User updatedUser = new User();
+
+        // L'identifiant vient de la session authentifiée,
+        // jamais du client.
+        updatedUser.setId(authenticatedUser.getId());
+
+        updatedUser.setUsername(username);
+        updatedUser.setFullName(fullName);
+        updatedUser.setPhoneNumber(phoneNumber);
+
+        // Conserver la photo de profil actuelle.
+        updatedUser.setProfilePicture(
+                authenticatedUser.getProfilePicture());
+
+        if (!userDAO.updateUser(updatedUser)) {
+            throw new IllegalArgumentException(
+                    "Profile update failed. Username or phone number may already exist.");
+        }
+
+        // Actualiser les informations de la session.
+        authenticatedUser.setUsername(username);
+        authenticatedUser.setFullName(fullName);
+        authenticatedUser.setPhoneNumber(phoneNumber);
+
+        System.out.println("Profile updated: " + username);
+
+        return sanitize(authenticatedUser);
+    }
+
+    // Ne jamais renvoyer le mot de passe au client
+    private static User sanitize(User user) {
+        user.setPassword(null);
+        return user;
     }
 
     /**
@@ -437,9 +602,10 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
                 case "LOGOUT" -> logout();
 
+                case "UPDATE_PROFILE" -> updateProfile(payload);
+
                 case "LIST_USERS" -> repository.listUsers();
 
-                // Temporary local integration only.
                 case "SELECT_USER" ->
                         selectUser(requiredLong(payload, "userId"));
 

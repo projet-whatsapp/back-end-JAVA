@@ -45,7 +45,10 @@
     -fx-background-color: -color-bg;
 }
 
-/* Shared focus ring: transparent borders keep layout bounds stable */
+/* =================================
+   SHARED CONTROLS
+   ================================= */
+
 .button,
 .text-field,
 .text-area,
@@ -153,7 +156,6 @@
     -fx-background-radius: 50%;
     -fx-border-color: -color-primary-border;
     -fx-border-radius: 50%;
-    -fx-border-width: 1px;
     -fx-alignment: CENTER;
 }
 
@@ -360,6 +362,8 @@
     -fx-background-color: -color-bg;
 }
 
+/* General chat buttons */
+
 .chat-screen .button {
     -fx-background-color: -color-hover;
     -fx-text-fill: -color-text;
@@ -378,6 +382,8 @@
     -fx-background-color: -color-primary-soft;
 }
 
+/* Send button */
+
 .chat-screen .primary-button {
     -fx-background-color: -color-primary;
     -fx-text-fill: -color-on-primary;
@@ -391,6 +397,115 @@
 .chat-screen .primary-button:pressed {
     -fx-background-color: -color-primary-strong;
 }
+
+/* =================================
+   MEDIA ATTACHMENT BUTTON (+)
+   ================================= */
+
+.chat-screen .attach-button {
+    -fx-background-color: -color-primary;
+
+    -fx-min-width: 36px;
+    -fx-pref-width: 36px;
+    -fx-max-width: 36px;
+
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+
+    -fx-padding: 0;
+    -fx-content-display: graphic-only;
+    -fx-alignment: center;
+
+    -fx-background-radius: 9px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 9px;
+
+    -fx-cursor: hand;
+}
+
+/* Plus symbol */
+
+.chat-screen .attach-button .attach-symbol {
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-padding: 0;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+
+.chat-screen .attach-button:hover {
+    -fx-background-color: -color-primary-hover;
+}
+
+.chat-screen .attach-button:pressed {
+    -fx-background-color: -color-primary-strong;
+}
+
+.chat-screen .attach-button:focused {
+    -fx-border-color: -color-focus-ring;
+    -fx-border-width: 1px;
+}
+
+/* =================================
+   MEDIA ATTACHMENT MENU
+   ================================= */
+
+.context-menu {
+    -fx-background-color: -color-panel;
+    -fx-background-radius: 10px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+    -fx-padding: 6px;
+    -fx-effect: dropshadow(
+            gaussian,
+            rgba(0, 0, 0, 0.45),
+            12,
+            0.2,
+            0,
+            4
+    );
+}
+
+.context-menu .menu-item {
+    -fx-background-color: transparent;
+    -fx-padding: 10 14 10 12;
+    -fx-background-radius: 7px;
+    -fx-cursor: hand;
+}
+
+.context-menu .menu-item .label {
+    -fx-text-fill: -color-text;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+}
+
+.context-menu .menu-item .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+    -fx-icon-size: 18px;
+}
+
+.context-menu .menu-item:hover,
+.context-menu .menu-item:focused {
+    -fx-background-color: -color-hover;
+}
+
+.context-menu .menu-item:hover .label,
+.context-menu .menu-item:focused .label {
+    -fx-text-fill: #FFFFFF;
+}
+
+.context-menu .menu-item:hover .ikonli-font-icon,
+.context-menu .menu-item:focused .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+}
+
+/* =================================
+   INPUTS
+   ================================= */
 
 .chat-screen .text-field,
 .chat-screen .text-area,
@@ -681,7 +796,6 @@
     -fx-border-radius: 50%;
     -fx-border-width: 2px;
     -fx-alignment: CENTER;
-    -fx-margin: 0 0 12 0;
 }
 
 .profile-avatar .ikonli-font-icon {
@@ -898,4 +1012,139 @@
 .auth-screen .scroll-bar .thumb {
     -fx-background-color: -color-divider;
     -fx-background-radius: 4px;
+}
+/* Send icon - White */
+/* =================================
+   SEND + VOICE ICONS
+   ================================= */
+
+/* Send button */
+
+.chat-screen .send-icon-button {
+    -fx-background-color: -color-primary;
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-max-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-max-height: 40px;
+    -fx-padding: 0;
+    -fx-alignment: CENTER;
+    -fx-background-radius: 9px;
+}
+
+.chat-screen .send-icon-button .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+    -fx-fill: #FFFFFF;
+    -fx-icon-size: 20px;
+}
+
+.chat-screen .send-icon-button:hover {
+    -fx-background-color: -color-primary-hover;
+}
+
+/* Voice button */
+
+.chat-screen .voice-button {
+    -fx-background-color: -color-primary;
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-max-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-max-height: 40px;
+    -fx-padding: 0;
+    -fx-alignment: CENTER;
+    -fx-background-radius: 9px;
+}
+
+.chat-screen .voice-button .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+    -fx-fill: #FFFFFF;
+    -fx-icon-size: 21px;
+}
+
+.chat-screen .voice-button:hover {
+    -fx-background-color: -color-primary-hover;
+}
+
+.chat-screen .send-icon-button:pressed,
+.chat-screen .voice-button:pressed {
+    -fx-background-color: -color-primary-strong;
+}
+/* Fix Send Icon Color */
+
+.chat-screen .send-icon-button .graphic .ikonli-font-icon,
+.chat-screen .send-icon-button > .ikonli-font-icon,
+.chat-screen .send-icon-button .ikonli-font-icon {
+    -fx-icon-color: #FFFFFF;
+    -fx-fill: #FFFFFF;
+    -fx-icon-size: 20px;
+}
+
+.chat-screen .send-icon-button {
+    -fx-background-color: -color-primary;
+}
+
+.chat-screen .send-icon-button:hover {
+    -fx-background-color: -color-primary-hover;
+}
+/* =================================
+   ATTACHMENT PREVIEW
+   ================================= */
+
+.chat-screen .attachment-preview {
+    -fx-padding: 10px;
+    -fx-background-color: -color-panel;
+    -fx-background-radius: 10px;
+    -fx-spacing: 10px;
+}
+
+/* Document preview */
+
+.chat-screen .document-preview-card {
+    -fx-background-color: -color-surface;
+    -fx-background-radius: 10px;
+    -fx-padding: 12px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 10px;
+}
+.chat-screen .document-preview-card .label {
+    -fx-text-fill: -color-text;
+    -fx-font-size: 12px;
+}
+
+/* Document icon */
+.chat-screen .document-preview-card .ikonli-font-icon {
+    -fx-icon-color: white;
+}
+
+/* Remove attachment button */
+.chat-screen .preview-remove-button {
+    -fx-background-color: #8B5CF6;
+    -fx-text-fill: white;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 50%;
+    -fx-min-width: 28px;
+    -fx-min-height: 28px;
+    -fx-max-width: 28px;
+    -fx-max-height: 28px;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+.chat-screen .preview-remove-button:hover {
+    -fx-background-color: #A78BFA;
+}
+/* Video play button */
+
+.chat-screen .video-play-button {
+    -fx-background-color: rgba(0, 0, 0, 0.75);
+    -fx-text-fill: white;
+    -fx-font-size: 22px;
+    -fx-background-radius: 50%;
+    -fx-min-width: 48px;
+    -fx-min-height: 48px;
+    -fx-cursor: hand;
 }

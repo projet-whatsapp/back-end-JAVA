@@ -11,11 +11,19 @@ import java.util.List;
 
 public class UserDAO {
 
-    private DatabaseConnection db = new DatabaseConnection();
+    private DatabaseConnection db;
 
-    // Vérifier que le numéro contient exactement 10 chiffres
+    public UserDAO() {
+        this(new DatabaseConnection());
+    }
+
+    public UserDAO(DatabaseConnection db) {
+        this.db = db;
+    }
+
+    // Vérifier que le numéro contient 8 à 15 chiffres, avec un '+' optionnel
     private boolean isValidPhoneNumber(String phoneNumber) {
-        return phoneNumber != null && phoneNumber.matches("\\d{10}");
+        return phoneNumber != null && phoneNumber.matches("^\\+?[0-9]{8,15}$");
     }
 
     // 1. Ajouter un utilisateur
@@ -159,37 +167,55 @@ public class UserDAO {
         return users;
     }
 
-    // 4. Modifier un utilisateur
+    // 5. Modifier les informations du profil
     public boolean updateUser(User user) {
 
-        if (!isValidPhoneNumber(user.getPhoneNumber())) {
-            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+        if (user == null || user.getId() <= 0
+                || !isValidPhoneNumber(user.getPhoneNumber())) {
             return false;
         }
 
+        String checkUsername =
+                "SELECT id FROM users WHERE username = ? AND id <> ?";
+
+        String checkPhone =
+                "SELECT id FROM users WHERE phone_number = ? AND id <> ?";
+
         String sql = "UPDATE users SET username = ?, full_name = ?, "
-                + "phone_number = ?, profile_picture = ?, is_online = ?, last_seen = ? "
-                + "WHERE id = ?";
+                + "phone_number = ?, profile_picture = ? WHERE id = ?";
 
         try (Connection con = db.seConnecter()) {
 
             if (con == null) return false;
 
+            // Vérifier si le username est déjà utilisé
+            try (PreparedStatement ps = con.prepareStatement(checkUsername)) {
+                ps.setString(1, user.getUsername());
+                ps.setLong(2, user.getId());
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) return false;
+                }
+            }
+
+            // Vérifier si le numéro existe déjà
+            try (PreparedStatement ps = con.prepareStatement(checkPhone)) {
+                ps.setString(1, user.getPhoneNumber());
+                ps.setLong(2, user.getId());
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) return false;
+                }
+            }
+
+            // Effectuer la modification
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
                 ps.setString(1, user.getUsername());
                 ps.setString(2, user.getFullName());
                 ps.setString(3, user.getPhoneNumber());
                 ps.setString(4, user.getProfilePicture());
-                ps.setBoolean(5, user.isOnline());
-
-                if (user.getLastSeen() != null) {
-                    ps.setTimestamp(6, Timestamp.valueOf(user.getLastSeen()));
-                } else {
-                    ps.setNull(6, Types.TIMESTAMP);
-                }
-
-                ps.setLong(7, user.getId());
+                ps.setLong(5, user.getId());
 
                 return ps.executeUpdate() > 0;
             }
@@ -200,7 +226,7 @@ public class UserDAO {
         }
     }
 
-    // 5. Supprimer un utilisateur
+    // 6. Supprimer un utilisateur
     public boolean deleteUser(long id) {
 
         String sql = "DELETE FROM users WHERE id = ?";
@@ -222,7 +248,7 @@ public class UserDAO {
         }
     }
 
-    // 6. Convertir ResultSet en objet User
+    // 7. Convertir ResultSet en objet User
     private User mapUser(ResultSet rs) throws SQLException {
 
         User user = new User();
@@ -250,7 +276,7 @@ public class UserDAO {
         return user;
     }
 
-    // 7. Modifier le statut en ligne / hors ligne
+    // 8. Modifier le statut en ligne / hors ligne
     public boolean updateUserStatus(long id, boolean isOnline) {
 
         String sql;
@@ -279,7 +305,7 @@ public class UserDAO {
         }
     }
 
-    // 8. Authentifier un utilisateur
+    // 9. Authentifier un utilisateur par numéro de téléphone
     public User authenticate(String phone, String password) {
 
         if (!isValidPhoneNumber(phone)
@@ -289,6 +315,31 @@ public class UserDAO {
         }
 
         User user = findByPhoneNumber(phone);
+
+        if (user == null) {
+            return null;
+        }
+
+        if (BCrypt.checkpw(password, user.getPassword())) {
+            return user;
+        }
+
+        return null;
+    }
+
+    // 10. Authentifier un utilisateur par numéro ou par nom d'utilisateur
+    public User authenticateByIdentifier(String identifier, String password) {
+
+        if (identifier == null || identifier.trim().isEmpty()
+                || password == null || password.isEmpty()) {
+            return null;
+        }
+
+        String lookup = identifier.trim();
+        User user = findByPhoneNumber(lookup);
+        if (user == null) {
+            user = findByUsername(lookup);
+        }
 
         if (user == null) {
             return null;
