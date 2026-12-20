@@ -1,4 +1,5 @@
 
+
 package com.whatsapp.controller;
 
 import com.whatsapp.ui.ChatSession;
@@ -162,6 +163,21 @@ public class MainViewController implements AutoCloseable {
             }
             if (loadedController instanceof EmptyStateController emptyStateController) {
                 emptyStateController.setNavigationHandler(this::navigateFromContent);
+            }
+
+            // CALLS CONTROLLER
+            if (loadedController instanceof CallsController callsController) {
+
+                // Appel entrant : amener l'écran Appels au premier plan,
+                // même si l'utilisateur est sur Messages.
+                callsController.setOnCallScreenRequested(
+                        () -> navigateFromContent("calls")
+                );
+
+                // Pastille sur le bouton Appels tant qu'un appel est actif.
+                callsController.setOnCallActiveChanged(
+                        sidebarController::setCallsActive
+                );
             }
 
             // PROFILE CONTROLLER
