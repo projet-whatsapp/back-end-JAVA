@@ -19,6 +19,8 @@ public class Message {
     private LocalDateTime deliveredAt;
     private LocalDateTime readAt;
 
+    // Media attachment
+    private Attachment attachment;
     // --- Voice messages (SCRUM-20). "TEXT" for ordinary text messages. ---
     /** "TEXT" or "VOICE". */
     private String messageType = "TEXT";

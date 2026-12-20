@@ -31,7 +31,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-
+import java.nio.file.Path;
+import com.whatsapp.model.FileType;
+import java.nio.file.Files;
 public class ClientHandler implements Runnable, AutoCloseable {
 
     /** SCRUM-20: empêche une connexion de remplir le disque avec des uploads partiels parallèles. */
@@ -64,6 +66,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private BufferedWriter output;
     private volatile Long userId;
     private User authenticatedUser;
+    private final Path mediaStorageDirectory;
     private volatile long viewingConversationId;
     public long getViewingConversationId() { return viewingConversationId; }
 
@@ -87,6 +90,17 @@ public class ClientHandler implements Runnable, AutoCloseable {
         this(socket, clientManager, repository, userDAO, new CallManager(), null);
     }
 
+    public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository, UserDAO userDAO) {
+        this(socket, clientManager, repository, userDAO, Path.of("uploads"));
+    }
+
+    public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository,
+                         UserDAO userDAO, Path mediaStorageDirectory) {
+        this.socket = socket;
+        this.clientManager = clientManager;
+        this.repository = repository;
+        this.userDAO = userDAO;
+        this.mediaStorageDirectory = mediaStorageDirectory.toAbsolutePath().normalize();
     public ClientHandler(
             Socket socket,
             ClientManager clientManager,
@@ -524,6 +538,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "OPEN_CONVERSATION" -> repository.openDirectConversation(requireUser(), requiredLong(payload, "contactUserId"));
                 case "LIST_MESSAGES" -> repository.listMessages(requireUser(), requiredLong(payload, "conversationId"));
                 case "SEND_MESSAGE" -> sendChatMessage(requireUser(), requiredLong(payload, "conversationId"), requiredString(payload, "content"));
+                case "SEND_ATTACHMENT" -> sendAttachment(requireUser(), payload);
+                case "MARK_READ" -> Map.of("updated", messageRepository.markAsRead(requireUser(), requiredLong(payload, "conversationId")));
                 case "SET_VIEWING" -> {
                     long conversationId = payload.has("conversationId") ? payload.get("conversationId").getAsLong() : 0;
                     long me = requireUser();
@@ -798,6 +814,52 @@ public class ClientHandler implements Runnable, AutoCloseable {
         }
         clientManager.publishMessage(message, members);
 
+        return message;
+    }
+    private Message sendAttachment(long senderId, JsonObject payload) throws SQLException {
+        long conversationId = requiredLong(payload, "conversationId");
+        String fileName = requiredString(payload, "fileName");
+        String storedName = requiredString(payload, "storedName");
+        String type = requiredString(payload, "fileType");
+        String mimeType = requiredString(payload, "mimeType");
+        long fileSize = requiredLong(payload, "fileSize");
+
+        FileType fileType;
+        try {
+            fileType = FileType.valueOf(type);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid file type.");
+        }
+
+        if (fileType == FileType.AUDIO) {
+            throw new IllegalArgumentException("Audio is not supported by this upload.");
+        }
+
+        if (!Set.of("IMAGE", "VIDEO", "FILE").contains(type)) {
+            throw new IllegalArgumentException("Unsupported file type.");
+        }
+
+        Path filePath = mediaStorageDirectory.resolve(storedName).normalize();
+
+        if (!filePath.startsWith(mediaStorageDirectory)
+                || !Files.isRegularFile(filePath)) {
+            throw new IllegalArgumentException("Uploaded file not found.");
+        }
+
+        Set<Long> members = repository.memberIds(conversationId);
+
+        Message message = repository.saveAttachment(
+                senderId,
+                conversationId,
+                fileName,
+                fileName,
+                filePath.toString(),
+                fileType,
+                mimeType,
+                fileSize
+        );
+
+        clientManager.publishMessage(message, members);
         return message;
     }
     private long requireUser() {
