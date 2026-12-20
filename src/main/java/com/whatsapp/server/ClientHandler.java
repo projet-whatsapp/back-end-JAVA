@@ -60,7 +60,16 @@ public class ClientHandler implements Runnable, AutoCloseable {
             ClientManager clientManager,
             ChatRepository repository
     ) {
-        this(socket, clientManager, repository, new CallManager(), null);
+        this(socket, clientManager, repository, new UserDAO(), new CallManager(), null);
+    }
+
+    public ClientHandler(
+            Socket socket,
+            ClientManager clientManager,
+            ChatRepository repository,
+            UserDAO userDAO
+    ) {
+        this(socket, clientManager, repository, userDAO, new CallManager(), null);
     }
 
     public ClientHandler(
@@ -70,25 +79,25 @@ public class ClientHandler implements Runnable, AutoCloseable {
             CallManager callManager,
             WebRtcSignaling webRtcSignaling
     ) {
-        this.socket = socket;
-        this.clientManager = clientManager;
-        this.repository = repository;
-        this.callManager = callManager;
-
-        this.webRtcSignaling = webRtcSignaling != null
-                ? webRtcSignaling
-                : new WebRtcSignaling(callManager, clientManager);
-    public ClientHandler(Socket socket, ClientManager clientManager,
-                         ChatRepository repository) {
-        this(socket, clientManager, repository, new UserDAO());
+        this(socket, clientManager, repository, new UserDAO(), callManager, webRtcSignaling);
     }
 
-    public ClientHandler(Socket socket, ClientManager clientManager,
-                         ChatRepository repository, UserDAO userDAO) {
+    public ClientHandler(
+            Socket socket,
+            ClientManager clientManager,
+            ChatRepository repository,
+            UserDAO userDAO,
+            CallManager callManager,
+            WebRtcSignaling webRtcSignaling
+    ) {
         this.socket = socket;
         this.clientManager = clientManager;
         this.repository = repository;
-        this.userDAO = userDAO;
+        this.userDAO = userDAO != null ? userDAO : new UserDAO();
+        this.callManager = callManager != null ? callManager : new CallManager();
+        this.webRtcSignaling = webRtcSignaling != null
+                ? webRtcSignaling
+                : new WebRtcSignaling(this.callManager, clientManager);
     }
 
     public UUID getClientId() {
@@ -193,107 +202,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
-    // Authentification JSON
-    private User login(JsonObject payload) {
-
-        if (authenticatedUser != null) {
-            throw new IllegalStateException(
-                    "This connection is already authenticated.");
-        }
-
-        String identifier = requiredString(payload, "identifier");
-        String password = requiredString(payload, "password");
-
-        if ((identifier.startsWith("+") || identifier.chars().allMatch(Character::isDigit))
-                && !PhoneValidator.isValid(identifier)) {
-            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
-        }
-
-        User user = userDAO.authenticateByIdentifier(identifier, password);
-
-        if (user == null) {
-            throw new IllegalArgumentException(
-                    "Wrong phone number, username, or password.");
-        }
-
-        authenticatedUser = user;
-        userId = user.getId();
-
-        userDAO.updateUserStatus(user.getId(), true);
-
-        System.out.println("Authenticated user: " + user.getUsername());
-
-        return sanitize(user);
-    }
-
-    // Inscription sans authentification automatique
-    private User register(JsonObject payload) {
-
-        if (authenticatedUser != null) {
-            throw new IllegalStateException(
-                    "This connection is already authenticated.");
-        }
-
-        String fullName = requiredString(payload, "fullName");
-        String username = requiredString(payload, "username");
-        String phoneNumber = requiredString(payload, "phoneNumber");
-        String password = requiredString(payload, "password");
-
-        if (!PhoneValidator.isValid(phoneNumber)) {
-            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
-        }
-
-        if (password.length() < 8) {
-            throw new IllegalArgumentException(
-                    "The password must contain at least 8 characters.");
-        }
-
-        if (userDAO.findByPhoneNumber(phoneNumber) != null) {
-            throw new IllegalArgumentException(
-                    "That phone number is already registered.");
-        }
-
-        if (userDAO.findByUsername(username) != null) {
-            throw new IllegalArgumentException(
-                    "That username is already taken.");
-        }
-
-        User user = new User(username, fullName, phoneNumber, password);
-
-        if (!userDAO.addUser(user)) {
-            throw new IllegalArgumentException(
-                    "The account could not be created.");
-        }
-
-        User registered = userDAO.findByPhoneNumber(phoneNumber);
-
-        if (registered == null) {
-            throw new IllegalStateException(
-                    "The account was created but could not be retrieved.");
-        }
-
-        userDAO.updateUserStatus(registered.getId(), false);
-
-        System.out.println("Registered user: " + registered.getUsername());
-
-        return sanitize(registered);
-    }
-
-    // Déconnexion
-    private Void logout() {
-
-        User user = authenticatedUser;
-
-        if (user != null) {
-            userDAO.updateUserStatus(user.getId(), false);
-
-            authenticatedUser = null;
-            userId = null;
-        }
-
-        return null;
-    }
-
     // Mise à jour du profil
     private User updateProfile(JsonObject payload) {
 
@@ -339,14 +247,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
         return sanitize(authenticatedUser);
     }
 
-    // Ne jamais renvoyer le mot de passe au client
-    private static User sanitize(User user) {
-        user.setPassword(null);
-        return user;
-    }
-
     /**
-     * JSON login: accepts either the 10-digit phone number or username.
+     * JSON login: accepts either a phone number (8–15 digits, optional +) or username.
      */
     private User login(JsonObject payload) throws SQLException {
 
@@ -356,27 +258,25 @@ public class ClientHandler implements Runnable, AutoCloseable {
             );
         }
 
-        String identifier = requiredString(payload, "identifier").trim();
+        String identifier = requiredString(payload, "identifier");
         String password = requiredString(payload, "password");
 
-        // If the identifier contains digits, it must be a 10-digit phone number.
-        if (identifier.matches(".*\\d.*")
-                && !identifier.matches("\\d{10}")) {
-            throw new IllegalArgumentException(
-                    "Le numéro de téléphone doit contenir exactement 10 chiffres."
-            );
+        if ((identifier.startsWith("+") || identifier.chars().allMatch(Character::isDigit))
+                && !PhoneValidator.isValid(identifier)) {
+            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
         }
 
         User user = userDAO.authenticateByIdentifier(identifier, password);
 
         if (user == null) {
             throw new IllegalArgumentException(
-                    "Username/phone number or password is incorrect."
+                    "Wrong phone number, username, or password."
             );
         }
 
         // Keep ClientManager registration: presence, messages and call signaling rely on it.
         clientManager.selectUser(this, user.getId(), repository);
+        userDAO.updateUserStatus(user.getId(), true);
         authenticatedUser = user;
 
         System.out.println("Authenticated user: " + user.getUsername());
@@ -394,9 +294,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
             );
         }
 
-        String fullName = requiredString(payload, "fullName").trim();
-        String username = requiredString(payload, "username").trim();
-        String phoneNumber = requiredString(payload, "phoneNumber").trim();
+        String fullName = requiredString(payload, "fullName");
+        String username = requiredString(payload, "username");
+        String phoneNumber = requiredString(payload, "phoneNumber");
         String password = requiredString(payload, "password");
 
         if (fullName.length() < 2 || fullName.length() > 100) {
@@ -411,10 +311,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
             );
         }
 
-        if (!phoneNumber.matches("\\d{10}")) {
-            throw new IllegalArgumentException(
-                    "Phone number must contain exactly 10 digits."
-            );
+        if (!PhoneValidator.isValid(phoneNumber)) {
+            throw new IllegalArgumentException(PhoneValidator.PHONE_ERROR_MESSAGE);
         }
 
         if (password.length() < 8 || password.length() > 72) {
@@ -425,27 +323,20 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         if (userDAO.findByPhoneNumber(phoneNumber) != null) {
             throw new IllegalArgumentException(
-                    "This phone number is already registered."
+                    "That phone number is already registered."
             );
         }
 
         if (userDAO.findByUsername(username) != null) {
             throw new IllegalArgumentException(
-                    "This username is already taken."
+                    "That username is already taken."
             );
         }
 
-        User newUser = new User(
-                username,
-                fullName,
-                phoneNumber,
-                password
-        );
+        User newUser = new User(username, fullName, phoneNumber, password);
 
         if (!userDAO.addUser(newUser)) {
-            throw new IllegalStateException(
-                    "The account could not be created. Check the database and account details."
-            );
+            throw new IllegalArgumentException("The account could not be created.");
         }
 
         User created = userDAO.findByPhoneNumber(phoneNumber);
@@ -503,6 +394,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
         authenticatedUser = null;
 
         clientManager.clearUser(this, repository);
+        userDAO.updateUserStatus(loggedUserId, false);
 
         return Map.of("loggedOut", true);
     }
@@ -1028,7 +920,13 @@ public class ClientHandler implements Runnable, AutoCloseable {
             );
         }
 
-        return payload.get(name).getAsString();
+        String value = payload.get(name).getAsString().trim();
+
+        if (value.isEmpty()) {
+            throw new IllegalArgumentException(name + " is required.");
+        }
+
+        return value;
     }
 
     public void sendMessage(String frame) {

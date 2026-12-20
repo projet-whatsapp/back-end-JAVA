@@ -78,7 +78,7 @@ public class Server implements AutoCloseable {
                         break;
                     }
                     socket.setTcpNoDelay(true);
-                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, callManager, webRtcSignaling);
+                    ClientHandler handler = new ClientHandler(socket, clientManager, repository, userDAO, callManager, webRtcSignaling);
                     clientManager.addClient(handler);
                     Thread.ofVirtual().name("chat-client-" + handler.getClientId()).start(handler);
                 }
