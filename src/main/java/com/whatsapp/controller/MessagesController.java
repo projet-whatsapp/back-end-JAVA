@@ -7,6 +7,7 @@ import com.whatsapp.model.User;
 import com.whatsapp.ui.ChatSession;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
@@ -25,6 +26,17 @@ import java.util.Comparator;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.io.File;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
+
+import javafx.geometry.Pos;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.StackPane;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaPlayer;
+import javafx.scene.media.MediaView;
 
 public class MessagesController implements AutoCloseable {
     private static final double BUBBLE_WIDTH_RATIO = 0.72;
@@ -51,7 +63,11 @@ public class MessagesController implements AutoCloseable {
     @FXML private Button addContactButton;
     @FXML private Button openChatButton;
     @FXML private Button sendButton;
+    @FXML private HBox attachmentPreview;
 
+
+    private File selectedFile;
+    private MediaPlayer previewMediaPlayer;
     private final ChatSession session = ChatSession.getInstance();
     private final ChatClient client = session.getClient();
     private final Consumer<Message> messageListener = message -> onFx(() -> receiveMessage(message));
@@ -68,6 +84,10 @@ public class MessagesController implements AutoCloseable {
     private boolean closed;
     private boolean updatingConversations;
     private long historyRequest;
+
+
+
+
 
     private enum FeedbackType {
         INFO("info", "mdi2i-information-outline"),
@@ -128,8 +148,6 @@ public class MessagesController implements AutoCloseable {
                 String text = message.getContent() == null ? "" : message.getContent();
                 TextArea content = new TextArea(text);
                 content.setEditable(false);
-
-
                 content.setWrapText(true);
                 content.getStyleClass().add("message-text-area");
 
@@ -302,6 +320,245 @@ public class MessagesController implements AutoCloseable {
             updateControls();
         }));
     }
+// ======================================
+// MEDIA FILE SELECTION
+// ======================================
+
+    @FXML
+    private void selectImage() {
+        openFileChooser(
+                "Select an image",
+                "Images",
+                "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"
+        );
+    }
+
+    @FXML
+    private void selectVideo() {
+        openFileChooser(
+                "Select a video",
+                "Videos",
+                "*.mp4", "*.avi", "*.mov", "*.mkv"
+        );
+    }
+
+    @FXML
+    private void selectDocument() {
+        openFileChooser(
+                "Select a document",
+                "Documents",
+                "*.pdf", "*.doc", "*.docx",
+                "*.txt", "*.xlsx", "*.pptx"
+        );
+    }
+
+// ======================================
+// COMMON FILE CHOOSER
+// ======================================
+
+    private void openFileChooser(
+            String title,
+            String filterName,
+            String... extensions) {
+
+        FileChooser fileChooser = new FileChooser();
+
+        fileChooser.setTitle(title);
+
+        fileChooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter(
+                        filterName,
+                        extensions
+                )
+        );
+
+        Window window = null;
+
+        if (messageInput != null && messageInput.getScene() != null) {
+            window = messageInput.getScene().getWindow();
+        }
+
+        File file = fileChooser.showOpenDialog(window);
+
+        if (file != null) {
+            displaySelectedFile(file);
+        }
+    }
+
+// ======================================
+// DISPLAY SELECTED FILE
+// ======================================
+
+    private void displaySelectedFile(File file) {
+
+        selectedFile = file;
+
+        clearPreviewPlayer();
+
+        attachmentPreview.getChildren().clear();
+
+        String name = file.getName().toLowerCase();
+
+        if (name.matches(".*\\.(png|jpg|jpeg|gif|webp)$")) {
+            showImagePreview(file);
+
+        } else if (name.matches(".*\\.(mp4|avi|mov|mkv)$")) {
+            showVideoPreview(file);
+
+        } else {
+            showDocumentPreview(file);
+        }
+
+        attachmentPreview.setVisible(true);
+        attachmentPreview.setManaged(true);
+    }
+
+// ======================================
+// IMAGE PREVIEW
+// ======================================
+
+    private void showImagePreview(File file) {
+
+        Image image = new Image(
+                file.toURI().toString(),
+                220,
+                140,
+                true,
+                true
+        );
+
+        ImageView imageView = new ImageView(image);
+        imageView.setFitWidth(220);
+        imageView.setFitHeight(140);
+        imageView.setPreserveRatio(true);
+
+        Button removeButton = new Button("X");
+        removeButton.getStyleClass().add("preview-remove-button");
+        removeButton.setOnAction(event -> removeAttachment());
+
+        StackPane preview = new StackPane(imageView, removeButton);
+        preview.setAlignment(Pos.TOP_RIGHT);
+
+        attachmentPreview.getChildren().add(preview);
+    }
+
+// ======================================
+// VIDEO PREVIEW
+// ======================================
+
+    private void showVideoPreview(File file) {
+
+        try {
+            Media media = new Media(file.toURI().toString());
+
+            previewMediaPlayer = new MediaPlayer(media);
+
+            MediaView mediaView = new MediaView(previewMediaPlayer);
+            mediaView.setFitWidth(220);
+            mediaView.setFitHeight(140);
+            mediaView.setPreserveRatio(true);
+
+            Button playButton = new Button("▶");
+            playButton.getStyleClass().add("video-play-button");
+
+            playButton.setOnAction(event -> {
+
+                if (previewMediaPlayer == null) return;
+
+                if (previewMediaPlayer.getStatus()
+                        == MediaPlayer.Status.PLAYING) {
+
+                    previewMediaPlayer.pause();
+                    playButton.setText("▶");
+
+                } else {
+                    previewMediaPlayer.play();
+                    playButton.setText("Ⅱ");
+                }
+            });
+
+            Button removeButton = new Button("X");
+            removeButton.getStyleClass().add("preview-remove-button");
+            removeButton.setOnAction(event -> removeAttachment());
+
+            StackPane preview = new StackPane(
+                    mediaView,
+                    playButton,
+                    removeButton
+            );
+
+            preview.setAlignment(Pos.CENTER);
+            StackPane.setAlignment(removeButton, Pos.TOP_RIGHT);
+
+            attachmentPreview.getChildren().add(preview);
+
+        } catch (Exception e) {
+
+            showFeedback("Cannot preview this video format.", FeedbackType.ERROR);
+            showDocumentPreview(file);
+        }
+    }
+
+// ======================================
+// DOCUMENT PREVIEW
+// ======================================
+
+    private void showDocumentPreview(File file) {
+
+        FontIcon fileIcon = new FontIcon("mdi2f-file-document-outline");
+        fileIcon.setIconSize(32);
+
+        Label nameLabel = new Label(file.getName());
+        nameLabel.setWrapText(true);
+        nameLabel.setMaxWidth(220);
+
+        double sizeInMB = file.length() / (1024.0 * 1024.0);
+
+        Label sizeLabel = new Label(
+                String.format("%.2f MB", sizeInMB)
+        );
+
+        VBox details = new VBox(4, nameLabel, sizeLabel);
+
+        Button removeButton = new Button("X");
+        removeButton.getStyleClass().add("preview-remove-button");
+        removeButton.setOnAction(event -> removeAttachment());
+
+        HBox card = new HBox(12, fileIcon, details, removeButton);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.getStyleClass().add("document-preview-card");
+
+        attachmentPreview.getChildren().add(card);
+    }
+
+// ======================================
+// CLEAR VIDEO PLAYER
+// ======================================
+
+    private void clearPreviewPlayer() {
+
+        if (previewMediaPlayer != null) {
+            previewMediaPlayer.stop();
+            previewMediaPlayer.dispose();
+            previewMediaPlayer = null;
+        }
+    }
+
+// ======================================
+// REMOVE ATTACHMENT
+// ======================================
+
+    @FXML
+    private void removeAttachment() {
+
+        selectedFile = null;
+
+        clearPreviewPlayer();
+
+        attachmentPreview.getChildren().clear();
+        attachmentPreview.setVisible(false);
+        attachmentPreview.setManaged(false);
+    }
 
     private String validateContact(String identifier) {
         if (identifier.isEmpty()) return "Enter a username or phone number.";
@@ -337,7 +594,6 @@ public class MessagesController implements AutoCloseable {
 
     private void loadConversations(long requestedId) {
         complete(client.listConversations(), conversations -> {
-            // Passive refreshes preserve the chat selected now, not the one selected before the request.
             long selectedId = requestedId > 0 ? requestedId : activeConversation == null ? 0 : activeConversation.getId();
             updatingConversations = true;
             try {
@@ -369,7 +625,6 @@ public class MessagesController implements AutoCloseable {
         complete(client.listMessages(conversation.getId()), messages -> {
             if (request != historyRequest || activeConversation == null
                     || activeConversation.getId() != conversation.getId()) return;
-            // Preserve events that arrived while the history request was in flight.
             TreeMap<Long, Message> merged = new TreeMap<>();
             messageList.getItems().forEach(message -> merged.put(message.getId(), message));
             messages.forEach(message -> merged.put(message.getId(), message));
@@ -429,7 +684,6 @@ public class MessagesController implements AutoCloseable {
         loadConversations(0);
     }
 
-
     private void installScrollListener() {
         if (verticalScrollBar != null) return;
         for (Node node : messageList.lookupAll(".scroll-bar")) {
@@ -456,7 +710,6 @@ public class MessagesController implements AutoCloseable {
     private void scrollToBottom() {
         scrollToLatest();
     }
-
 
     private void scrollToLatest() {
         if (!messageList.getItems().isEmpty()) messageList.scrollTo(messageList.getItems().size() - 1);
@@ -550,6 +803,9 @@ public class MessagesController implements AutoCloseable {
     public void close() {
         closed = true;
         feedbackTimer.stop();
+
+        clearPreviewPlayer();
+
         client.removeMessageListener(messageListener);
         client.removeDisconnectListener(disconnectListener);
     }
