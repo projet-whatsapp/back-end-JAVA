@@ -1,21 +1,147 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import dev.onvoid.webrtc.client.javafx.VideoView?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
-<?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<VBox xmlns="http://javafx.com/javafx/21"
-      xmlns:fx="http://javafx.com/fxml/1"
-      stylesheets="@../styles/app.css"
-      alignment="CENTER"
-      styleClass="screen-placeholder">
-    <VBox styleClass="empty-state-card">
-        <StackPane styleClass="empty-state-icon">
-            <FontIcon iconLiteral="mdi2p-phone-outline"/>
-        </StackPane>
-        <Label text="No recent calls" styleClass="empty-state-title"/>
-        <Label text="Your audio and video call history will appear here once calling is available."
-               styleClass="empty-state-description"/>
-    </VBox>
-</VBox>
+<BorderPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.whatsapp.controller.CallsController"
+            stylesheets="@../styles/app.css"
+            styleClass="screen-placeholder">
+
+    <top>
+        <HBox spacing="12"
+              alignment="CENTER_LEFT"
+              style="-fx-padding: 8 8 18 8;">
+
+            <Label text="Appels"
+                   styleClass="screen-title"/>
+
+            <Region HBox.hgrow="ALWAYS"/>
+
+            <Button fx:id="refreshUsersButton"
+                    text="Actualiser les utilisateurs"
+                    onAction="#refreshUsers"/>
+        </HBox>
+    </top>
+
+    <center>
+        <VBox spacing="16"
+              alignment="CENTER"
+              styleClass="empty-state-card">
+
+            <Label text="Appels audio et vidéo"
+                   styleClass="section-title"/>
+
+            <Label fx:id="signedInUserLabel"
+                   text="Compte : non sélectionné"
+                   styleClass="muted-label"/>
+
+            <Label text="Choisis un utilisateur"
+                   styleClass="field-label"/>
+
+            <ComboBox fx:id="recipientSelector"
+                      promptText="Destinataire de l'appel"
+                      prefWidth="320"/>
+
+            <HBox spacing="12"
+                  alignment="CENTER">
+
+                <Button fx:id="audioCallButton"
+                        text="Appel audio"
+                        onAction="#startAudioCall"
+                        styleClass="primary-button"
+                        disable="true"/>
+
+                <Button fx:id="videoCallButton"
+                        text="Appel vidéo"
+                        onAction="#startVideoCall"
+                        styleClass="primary-button"
+                        disable="true"/>
+            </HBox>
+
+            <!-- Vues vidéo locale et distante -->
+            <HBox fx:id="videoContainer"
+                  spacing="16"
+                  alignment="CENTER"
+                  visible="false"
+                  managed="false">
+
+                <VBox spacing="6"
+                      alignment="CENTER">
+
+                    <Label text="Vidéo distante"
+                           styleClass="field-label"/>
+
+                    <StackPane prefWidth="320"
+                               prefHeight="240"
+                               style="-fx-background-color: #172033;
+                                      -fx-background-radius: 10;">
+
+                        <VideoView fx:id="remoteVideoView"/>
+                    </StackPane>
+                </VBox>
+
+                <VBox spacing="6"
+                      alignment="CENTER">
+
+                    <Label text="Ma caméra"
+                           styleClass="field-label"/>
+
+                    <StackPane prefWidth="320"
+                               prefHeight="240"
+                               style="-fx-background-color: #172033;
+                                      -fx-background-radius: 10;">
+
+                        <VideoView fx:id="localVideoView"/>
+                    </StackPane>
+                </VBox>
+
+            </HBox>
+
+            <!-- Boutons de gestion de l'appel -->
+            <HBox spacing="12"
+                  alignment="CENTER">
+
+                <Button fx:id="acceptCallButton"
+                        text="Accepter"
+                        onAction="#acceptIncomingCall"
+                        visible="false"
+                        managed="false"
+                        styleClass="primary-button"/>
+
+                <Button fx:id="rejectCallButton"
+                        text="Refuser"
+                        onAction="#rejectIncomingCall"
+                        visible="false"
+                        managed="false"/>
+
+                <Button fx:id="endCallButton"
+                        text="Terminer l'appel"
+                        onAction="#endCurrentCall"
+                        visible="false"
+                        managed="false"/>
+            </HBox>
+
+            <Label fx:id="callStatusLabel"
+                   text="Aucun appel en cours."
+                   wrapText="true"
+                   maxWidth="500"
+                   styleClass="screen-subtitle"/>
+
+            <Label text="Les appels utilisent WebRTC pour transmettre le son et la vidéo entre les deux utilisateurs."
+                   wrapText="true"
+                   maxWidth="500"
+                   styleClass="muted-label"/>
+
+        </VBox>
+    </center>
+
+</BorderPane>
