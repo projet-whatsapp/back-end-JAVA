@@ -453,6 +453,30 @@ public class ChatClient implements AutoCloseable {
         ).thenApply(response -> null);
     }
 
+    public CompletableFuture<User> updateProfile(
+            String fullName,
+            String username,
+            String phoneNumber
+    ) {
+        if (fullName == null || username == null || phoneNumber == null) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException(
+                            "Full name, username, and phone number are required."
+                    )
+            );
+        }
+
+        return request(
+                "UPDATE_PROFILE",
+                Map.of(
+                        "fullName", fullName.trim(),
+                        "username", username.trim(),
+                        "phoneNumber", phoneNumber.trim()
+                ),
+                User.class
+        );
+    }
+
     // =========================================================
     // CONTACTS
     // =========================================================

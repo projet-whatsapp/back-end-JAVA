@@ -125,9 +125,10 @@ public class UserDAO {
         }
 
         String value = identifier.trim();
-        User user = value.matches("\\d{10}")
-                ? findByPhoneNumber(value)
-                : findByUsername(value);
+        User user = findByPhoneNumber(value);
+        if (user == null) {
+            user = findByUsername(value);
+        }
 
         if (user == null || user.getPassword() == null) return null;
         try {
@@ -311,31 +312,6 @@ public class UserDAO {
         }
 
         User user = findByPhoneNumber(phone);
-
-        if (user == null) {
-            return null;
-        }
-
-        if (BCrypt.checkpw(password, user.getPassword())) {
-            return user;
-        }
-
-        return null;
-    }
-
-    // 10. Authentifier un utilisateur par numéro ou par nom d'utilisateur
-    public User authenticateByIdentifier(String identifier, String password) {
-
-        if (identifier == null || identifier.trim().isEmpty()
-                || password == null || password.isEmpty()) {
-            return null;
-        }
-
-        String lookup = identifier.trim();
-        User user = findByPhoneNumber(lookup);
-        if (user == null) {
-            user = findByUsername(lookup);
-        }
 
         if (user == null) {
             return null;
