@@ -35,6 +35,12 @@ public class UserDAO {
             return false;
         }
 
+        if (user.getUsername() == null || user.getUsername().isBlank()
+                || findByUsername(user.getUsername().trim()) != null) {
+            System.out.println("Ce nom d'utilisateur est invalide ou déjà utilisé !");
+            return false;
+        }
+
         String sql = "INSERT INTO users (username, full_name, phone_number, password, profile_picture, is_online) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
 
@@ -93,35 +99,45 @@ public class UserDAO {
         return null;
     }
 
-    // 3. Rechercher un utilisateur par nom d'utilisateur
+    /** Rechercher un compte par nom d'utilisateur. */
     public User findByUsername(String username) {
+        if (username == null || username.isBlank()) return null;
 
         String sql = "SELECT * FROM users WHERE username = ?";
-
         try (Connection con = db.seConnecter()) {
-
             if (con == null) return null;
-
             try (PreparedStatement ps = con.prepareStatement(sql)) {
-
-                ps.setString(1, username);
-
+                ps.setString(1, username.trim());
                 try (ResultSet rs = ps.executeQuery()) {
-
-                    if (rs.next()) {
-                        return mapUser(rs);
-                    }
+                    if (rs.next()) return mapUser(rs);
                 }
             }
-
         } catch (SQLException e) {
             e.printStackTrace();
         }
-
         return null;
     }
 
-    // 4. Récupérer tous les utilisateurs
+    /** Authentifier avec le numéro de téléphone ou le nom d'utilisateur. */
+    public User authenticateByIdentifier(String identifier, String password) {
+        if (identifier == null || identifier.isBlank() || password == null || password.isEmpty()) {
+            return null;
+        }
+
+        String value = identifier.trim();
+        User user = value.matches("\\d{10}")
+                ? findByPhoneNumber(value)
+                : findByUsername(value);
+
+        if (user == null || user.getPassword() == null) return null;
+        try {
+            return BCrypt.checkpw(password, user.getPassword()) ? user : null;
+        } catch (IllegalArgumentException malformedHash) {
+            return null;
+        }
+    }
+
+    // 3. Récupérer tous les utilisateurs
     public List<User> findAll() {
 
         List<User> users = new ArrayList<>();

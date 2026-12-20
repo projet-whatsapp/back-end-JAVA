@@ -1,9 +1,11 @@
 
 package com.whatsapp.server;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.whatsapp.dao.UserDAO;
+import com.whatsapp.media.WebRtcSignaling;
 import com.whatsapp.model.Message;
 import com.whatsapp.model.User;
 import com.whatsapp.protocol.Protocol;
@@ -22,6 +24,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +37,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final Socket socket;
     private final ClientManager clientManager;
     private final ChatRepository repository;
+    private final CallManager callManager;
+    private final WebRtcSignaling webRtcSignaling;
     private final UserDAO userDAO;
 
     private final MessageRepository messageRepository = new MessageRepository();
@@ -46,6 +52,32 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private volatile Long userId;
     private User authenticatedUser;
 
+    /**
+     * Compatibility constructor for socket-level tests and older callers.
+     */
+    public ClientHandler(
+            Socket socket,
+            ClientManager clientManager,
+            ChatRepository repository
+    ) {
+        this(socket, clientManager, repository, new CallManager(), null);
+    }
+
+    public ClientHandler(
+            Socket socket,
+            ClientManager clientManager,
+            ChatRepository repository,
+            CallManager callManager,
+            WebRtcSignaling webRtcSignaling
+    ) {
+        this.socket = socket;
+        this.clientManager = clientManager;
+        this.repository = repository;
+        this.callManager = callManager;
+
+        this.webRtcSignaling = webRtcSignaling != null
+                ? webRtcSignaling
+                : new WebRtcSignaling(callManager, clientManager);
     public ClientHandler(Socket socket, ClientManager clientManager,
                          ChatRepository repository) {
         this(socket, clientManager, repository, new UserDAO());
@@ -67,28 +99,36 @@ public class ClientHandler implements Runnable, AutoCloseable {
         return userId;
     }
 
-    void setUserId(long userId) {
+    void setUserId(Long userId) {
         this.userId = userId;
     }
 
     @Override
     public void run() {
         try (BufferedReader input = new BufferedReader(
-                new InputStreamReader(socket.getInputStream(),
-                        StandardCharsets.UTF_8))) {
-
+                new InputStreamReader(
+                        socket.getInputStream(),
+                        StandardCharsets.UTF_8
+                )
+        )) {
             synchronized (writeLock) {
                 output = new BufferedWriter(
-                        new OutputStreamWriter(socket.getOutputStream(),
-                                StandardCharsets.UTF_8));
+                        new OutputStreamWriter(
+                                socket.getOutputStream(),
+                                StandardCharsets.UTF_8
+                        )
+                );
             }
 
+            // Retain the diagnostic protocol used by SocketClientTest.
             sendMessage("CONNECTED|" + clientId);
 
             String frame;
 
             while ((frame = Protocol.readFrame(
-                    input, Protocol.MAX_REQUEST_LENGTH)) != null) {
+                    input,
+                    Protocol.MAX_REQUEST_LENGTH
+            )) != null) {
 
                 String[] parts = frame.split("\\|", 3);
                 String command = parts[0];
@@ -112,8 +152,35 @@ public class ClientHandler implements Runnable, AutoCloseable {
             // EOF, shutdown, and oversized frames all end this session.
         } finally {
 
-            if (authenticatedUser != null) {
-                userDAO.updateUserStatus(authenticatedUser.getId(), false);
+            Long disconnectedUserId = userId;
+
+            if (disconnectedUserId != null
+                    && !clientManager.hasOtherSession(this, disconnectedUserId)) {
+
+                List<CallRoom> affectedCalls =
+                        callManager.getCallsForUser(disconnectedUserId);
+
+                callManager.removeUserFromAllCalls(disconnectedUserId);
+
+                for (CallRoom room : affectedCalls) {
+
+                    String eventType =
+                            room.getStatus() == CallRoom.CallStatus.ENDED
+                                    ? "CALL_ENDED"
+                                    : "CALL_PARTICIPANT_LEFT";
+
+                    Map<String, Object> eventPayload = Map.of(
+                            "callId", room.getCallId(),
+                            "userId", disconnectedUserId
+                    );
+
+                    notifyParticipants(
+                            room,
+                            eventType,
+                            eventPayload,
+                            disconnectedUserId
+                    );
+                }
             }
 
             close();
@@ -278,7 +345,177 @@ public class ClientHandler implements Runnable, AutoCloseable {
         return user;
     }
 
-    // Login avec ancien protocole LOGIN|phone|password
+    /**
+     * JSON login: accepts either the 10-digit phone number or username.
+     */
+    private User login(JsonObject payload) throws SQLException {
+
+        if (authenticatedUser != null) {
+            throw new IllegalStateException(
+                    "This connection is already authenticated."
+            );
+        }
+
+        String identifier = requiredString(payload, "identifier").trim();
+        String password = requiredString(payload, "password");
+
+        // If the identifier contains digits, it must be a 10-digit phone number.
+        if (identifier.matches(".*\\d.*")
+                && !identifier.matches("\\d{10}")) {
+            throw new IllegalArgumentException(
+                    "Le numéro de téléphone doit contenir exactement 10 chiffres."
+            );
+        }
+
+        User user = userDAO.authenticateByIdentifier(identifier, password);
+
+        if (user == null) {
+            throw new IllegalArgumentException(
+                    "Username/phone number or password is incorrect."
+            );
+        }
+
+        // Keep ClientManager registration: presence, messages and call signaling rely on it.
+        clientManager.selectUser(this, user.getId(), repository);
+        authenticatedUser = user;
+
+        System.out.println("Authenticated user: " + user.getUsername());
+        return sanitize(user);
+    }
+
+    /**
+     * JSON registration. New accounts are not logged in automatically.
+     */
+    private User register(JsonObject payload) {
+
+        if (authenticatedUser != null || userId != null) {
+            throw new IllegalStateException(
+                    "Log out before creating another account on this connection."
+            );
+        }
+
+        String fullName = requiredString(payload, "fullName").trim();
+        String username = requiredString(payload, "username").trim();
+        String phoneNumber = requiredString(payload, "phoneNumber").trim();
+        String password = requiredString(payload, "password");
+
+        if (fullName.length() < 2 || fullName.length() > 100) {
+            throw new IllegalArgumentException(
+                    "Full name must contain 2 to 100 characters."
+            );
+        }
+
+        if (!username.matches("[A-Za-z0-9_]{3,50}")) {
+            throw new IllegalArgumentException(
+                    "Username must contain 3 to 50 letters, numbers, or underscores."
+            );
+        }
+
+        if (!phoneNumber.matches("\\d{10}")) {
+            throw new IllegalArgumentException(
+                    "Phone number must contain exactly 10 digits."
+            );
+        }
+
+        if (password.length() < 8 || password.length() > 72) {
+            throw new IllegalArgumentException(
+                    "Password must contain 8 to 72 characters."
+            );
+        }
+
+        if (userDAO.findByPhoneNumber(phoneNumber) != null) {
+            throw new IllegalArgumentException(
+                    "This phone number is already registered."
+            );
+        }
+
+        if (userDAO.findByUsername(username) != null) {
+            throw new IllegalArgumentException(
+                    "This username is already taken."
+            );
+        }
+
+        User newUser = new User(
+                username,
+                fullName,
+                phoneNumber,
+                password
+        );
+
+        if (!userDAO.addUser(newUser)) {
+            throw new IllegalStateException(
+                    "The account could not be created. Check the database and account details."
+            );
+        }
+
+        User created = userDAO.findByPhoneNumber(phoneNumber);
+
+        if (created == null) {
+            throw new IllegalStateException(
+                    "The account was created but could not be loaded."
+            );
+        }
+
+        // Registration does not automatically authenticate the new account.
+        userDAO.updateUserStatus(created.getId(), false);
+
+        System.out.println("Registered user: " + created.getUsername());
+
+        return sanitize(created);
+    }
+
+    /**
+     * Log out but keep the TCP connection available for a later login.
+     */
+    private Map<String, Object> logout() {
+
+        Long loggedUserId = userId;
+
+        if (loggedUserId == null) {
+            throw new IllegalStateException(
+                    "No authenticated user is connected."
+            );
+        }
+
+        List<CallRoom> affectedCalls =
+                callManager.getCallsForUser(loggedUserId);
+
+        callManager.removeUserFromAllCalls(loggedUserId);
+
+        for (CallRoom room : affectedCalls) {
+
+            String eventType =
+                    room.getStatus() == CallRoom.CallStatus.ENDED
+                            ? "CALL_ENDED"
+                            : "CALL_PARTICIPANT_LEFT";
+
+            notifyParticipants(
+                    room,
+                    eventType,
+                    Map.of(
+                            "callId", room.getCallId(),
+                            "userId", loggedUserId
+                    ),
+                    loggedUserId
+            );
+        }
+
+        authenticatedUser = null;
+
+        clientManager.clearUser(this, repository);
+
+        return Map.of("loggedOut", true);
+    }
+
+    /**
+     * Never serialize a password hash to the client.
+     */
+    private static User sanitize(User user) {
+        user.setPassword(null);
+        return user;
+    }
+
+    // Legacy login protocol used by older clients.
     private void handleLogin(String[] parts) {
 
         if (parts.length != 3) {
@@ -308,21 +545,21 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
             if (user != null) {
 
-                authenticatedUser = user;
-                userId = user.getId();
+                clientManager.selectUser(this, user.getId(), repository);
 
-                userDAO.updateUserStatus(user.getId(), true);
+                authenticatedUser = user;
 
                 sendMessage("LOGIN_SUCCESS");
 
                 System.out.println(
-                        "Authenticated user: " + user.getUsername());
+                        "Authenticated user: " + user.getUsername()
+                );
 
             } else {
                 sendMessage("LOGIN_FAILED");
             }
 
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | SQLException e) {
             sendMessage("LOGIN_FAILED");
         }
     }
@@ -338,6 +575,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
                     || request.requestId() == null
                     || request.requestId().length() > 100
                     || request.type() == null) {
+
                 close();
                 return;
             }
@@ -349,10 +587,10 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         try {
 
-            JsonObject payload = request.payload() != null
-                    && request.payload().isJsonObject()
-                    ? request.payload().getAsJsonObject()
-                    : new JsonObject();
+            JsonObject payload =
+                    request.payload() != null && request.payload().isJsonObject()
+                            ? request.payload().getAsJsonObject()
+                            : new JsonObject();
 
             Object result = switch (request.type()) {
 
@@ -375,7 +613,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "ADD_CONTACT" ->
                         repository.addContact(
                                 requireUser(),
-                                requiredString(payload, "identity"));
+                                requiredString(payload, "identity")
+                        );
 
                 case "LIST_CONVERSATIONS" ->
                         repository.listConversations(requireUser());
@@ -383,29 +622,36 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "OPEN_CONVERSATION" ->
                         repository.openDirectConversation(
                                 requireUser(),
-                                requiredLong(payload, "contactUserId"));
+                                requiredLong(payload, "contactUserId")
+                        );
 
                 case "LIST_MESSAGES" ->
                         repository.listMessages(
                                 requireUser(),
-                                requiredLong(payload, "conversationId"));
+                                requiredLong(payload, "conversationId")
+                        );
 
                 case "SEND_MESSAGE" ->
                         sendChatMessage(
                                 requireUser(),
                                 requiredLong(payload, "conversationId"),
-                                requiredString(payload, "content"));
+                                requiredString(payload, "content")
+                        );
 
                 case "MARK_READ" ->
-                        Map.of("updated",
+                        Map.of(
+                                "updated",
                                 messageRepository.markAsRead(
                                         requireUser(),
-                                        requiredLong(payload, "conversationId")));
+                                        requiredLong(payload, "conversationId")
+                                )
+                        );
 
                 case "DELETE_MESSAGE" -> {
                     messageRepository.deleteMessage(
                             requireUser(),
-                            requiredLong(payload, "messageId"));
+                            requiredLong(payload, "messageId")
+                    );
 
                     yield Map.of("deleted", true);
                 }
@@ -413,45 +659,105 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "LIST_PARTICIPANTS" ->
                         conversationRepository.getParticipants(
                                 requireUser(),
-                                requiredLong(payload, "conversationId"));
+                                requiredLong(payload, "conversationId")
+                        );
+
+                case "START_CALL" ->
+                        startCall(
+                                requireUser(),
+                                requiredLong(payload, "receiverId"),
+                                parseCallType(requiredString(payload, "callType"))
+                        );
+
+                case "ACCEPT_CALL" ->
+                        acceptCall(
+                                requireUser(),
+                                requiredString(payload, "callId")
+                        );
+
+                case "REJECT_CALL" ->
+                        rejectCall(
+                                requireUser(),
+                                requiredString(payload, "callId")
+                        );
+
+                case "END_CALL" ->
+                        endCall(
+                                requireUser(),
+                                requiredString(payload, "callId")
+                        );
+
+                case "RTC_SIGNAL" ->
+                        relayRtcSignal(requireUser(), payload);
 
                 default ->
                         throw new IllegalArgumentException("Unknown command.");
             };
 
-            sendMessage(Protocol.JSON.toJson(
-                    Envelope.response(request, result)));
+            sendMessage(
+                    Protocol.JSON.toJson(
+                            Envelope.response(request, result)
+                    )
+            );
 
         } catch (IllegalArgumentException | IllegalStateException exception) {
 
-            sendMessage(Protocol.JSON.toJson(
-                    Envelope.failure(request, exception.getMessage())));
+            sendMessage(
+                    Protocol.JSON.toJson(
+                            Envelope.failure(request, exception.getMessage())
+                    )
+            );
 
         } catch (SQLException exception) {
 
-            sendMessage(Protocol.JSON.toJson(
-                    Envelope.failure(request,
-                            "The database operation failed. Check the database connection and try again.")));
+            sendMessage(
+                    Protocol.JSON.toJson(
+                            Envelope.failure(
+                                    request,
+                                    "The database operation failed. Check the database connection and try again."
+                            )
+                    )
+            );
 
-            System.err.println(
-                    "Database request failed (SQL state "
-                            + exception.getSQLState() + ").");
+            // Detailed SQL diagnostics.
+            System.err.println("========== DATABASE ERROR ==========");
+            System.err.println("SQL State: " + exception.getSQLState());
+            System.err.println("Error Code: " + exception.getErrorCode());
+            System.err.println("Message: " + exception.getMessage());
+
+            exception.printStackTrace();
+
+            System.err.println("====================================");
 
         } catch (RuntimeException exception) {
 
-            sendMessage(Protocol.JSON.toJson(
-                    Envelope.failure(request,
-                            "The request could not be processed.")));
+            sendMessage(
+                    Protocol.JSON.toJson(
+                            Envelope.failure(
+                                    request,
+                                    "The request could not be processed."
+                            )
+                    )
+            );
         }
     }
 
     private User selectUser(long selectedId) throws SQLException {
 
+        if (authenticatedUser != null
+                && authenticatedUser.getId() != selectedId) {
+
+            throw new IllegalStateException(
+                    "An authenticated session cannot switch to another user."
+            );
+        }
+
         User user = repository.findUser(selectedId);
 
         if (user == null) {
             throw new IllegalArgumentException(
-                    "That user no longer exists.");
+                    "That user no longer exists."
+            );
         }
 
         clientManager.selectUser(this, selectedId, repository);
@@ -461,31 +767,236 @@ public class ClientHandler implements Runnable, AutoCloseable {
         return user;
     }
 
-    private Message sendChatMessage(long senderId,
-                                    long conversationId,
-                                    String content) throws SQLException {
+    private Message sendChatMessage(
+            long senderId,
+            long conversationId,
+            String content
+    ) throws SQLException {
 
         Set<Long> members = repository.memberIds(conversationId);
 
         Message message = repository.sendMessage(
-                senderId, conversationId, content);
+                senderId,
+                conversationId,
+                content
+        );
 
         clientManager.publishMessage(message, members);
 
         return message;
     }
 
+    private Map<String, Object> startCall(
+            long callerId,
+            long receiverId,
+            CallRoom.CallType callType
+    ) {
+
+        if (!clientManager.isOnline(receiverId)) {
+            throw new IllegalStateException("The user is offline.");
+        }
+
+        if (callManager.isUserBusy(callerId)) {
+            throw new IllegalStateException("You are already in a call.");
+        }
+
+        if (callManager.isUserBusy(receiverId)) {
+            throw new IllegalStateException("The user is already in a call.");
+        }
+
+        CallRoom room = callManager.createCall(
+                callerId,
+                receiverId,
+                callType
+        );
+
+        Map<String, Object> invitation = Map.of(
+                "callId", room.getCallId(),
+                "callerId", callerId,
+                "callType", room.getCallType().name(),
+                "status", room.getStatus().name()
+        );
+
+        if (!clientManager.sendToUser(
+                receiverId,
+                Envelope.event("INCOMING_CALL", invitation)
+        )) {
+
+            callManager.endCall(room.getCallId(), callerId);
+
+            throw new IllegalStateException(
+                    "The user went offline. Try again."
+            );
+        }
+
+        return Map.of(
+                "callId", room.getCallId(),
+                "callType", room.getCallType().name(),
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> acceptCall(
+            long userId,
+            String callId
+    ) {
+
+        CallRoom room = callManager.acceptCall(callId, userId);
+
+        Map<String, Object> payload = Map.of(
+                "callId", callId,
+                "userId", userId
+        );
+
+        notifyParticipants(
+                room,
+                "CALL_ACCEPTED",
+                payload,
+                userId
+        );
+
+        return Map.of(
+                "callId", callId,
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> rejectCall(
+            long userId,
+            String callId
+    ) {
+
+        CallRoom room = callManager.rejectCall(callId, userId);
+
+        Map<String, Object> payload = Map.of(
+                "callId", callId,
+                "userId", userId,
+                "status", room.getStatus().name()
+        );
+
+        notifyParticipants(
+                room,
+                "CALL_REJECTED",
+                payload,
+                userId
+        );
+
+        return Map.of(
+                "callId", callId,
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> endCall(
+            long userId,
+            String callId
+    ) {
+
+        CallRoom room = callManager.getCall(callId);
+
+        if (room == null) {
+            throw new IllegalArgumentException("Call not found.");
+        }
+
+        boolean groupCall = room.getGroupId() != null;
+
+        callManager.endCall(callId, userId);
+
+        String eventType =
+                groupCall && userId != room.getCreatorId()
+                        ? "CALL_PARTICIPANT_LEFT"
+                        : "CALL_ENDED";
+
+        notifyParticipants(
+                room,
+                eventType,
+                Map.of(
+                        "callId", callId,
+                        "userId", userId
+                ),
+                userId
+        );
+
+        return Map.of(
+                "callId", callId,
+                "status", room.getStatus().name()
+        );
+    }
+
+    private Map<String, Object> relayRtcSignal(
+            long senderId,
+            JsonObject payload
+    ) {
+
+        String callId = requiredString(payload, "callId");
+
+        long targetUserId = requiredLong(payload, "targetUserId");
+
+        String signalType = requiredString(payload, "signalType")
+                .toUpperCase(Locale.ROOT);
+
+        JsonElement signalData = payload.get("signalData");
+
+        webRtcSignaling.relaySignal(
+                senderId,
+                targetUserId,
+                callId,
+                signalType,
+                signalData
+        );
+
+        return Map.of(
+                "sent", true,
+                "callId", callId
+        );
+    }
+
+    private static CallRoom.CallType parseCallType(String value) {
+
+        try {
+            return CallRoom.CallType.valueOf(
+                    value.trim().toUpperCase(Locale.ROOT)
+            );
+
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException(
+                    "callType must be AUDIO or VIDEO."
+            );
+        }
+    }
+
+    private void notifyParticipants(
+            CallRoom room,
+            String eventType,
+            Map<String, Object> payload,
+            long excludedUserId
+    ) {
+
+        Envelope event = Envelope.event(eventType, payload);
+
+        for (Long participantId : room.getParticipants()) {
+
+            if (participantId != excludedUserId) {
+                clientManager.sendToUser(participantId, event);
+            }
+        }
+    }
+
     private long requireUser() {
 
         if (userId == null) {
             throw new IllegalStateException(
-                    "Select an existing user first.");
+                    "Select an existing user first."
+            );
         }
 
         return userId;
     }
 
-    private static long requiredLong(JsonObject payload, String name) {
+    private static long requiredLong(
+            JsonObject payload,
+            String name
+    ) {
 
         try {
             long value = payload.get(name).getAsLong();
@@ -498,26 +1009,26 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException(
-                    "A valid " + name + " is required.");
+                    "A valid " + name + " is required."
+            );
         }
     }
 
-    private static String requiredString(JsonObject payload, String name) {
+    private static String requiredString(
+            JsonObject payload,
+            String name
+    ) {
 
         if (!payload.has(name)
                 || !payload.get(name).isJsonPrimitive()
                 || !payload.getAsJsonPrimitive(name).isString()) {
 
-            throw new IllegalArgumentException(name + " is required.");
+            throw new IllegalArgumentException(
+                    name + " is required."
+            );
         }
 
-        String value = payload.get(name).getAsString().trim();
-
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException(name + " is required.");
-        }
-
-        return value;
+        return payload.get(name).getAsString();
     }
 
     public void sendMessage(String frame) {
@@ -526,6 +1037,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
             try {
                 if (output != null && !socket.isClosed()) {
+
                     output.write(frame);
                     output.newLine();
                     output.flush();
@@ -548,6 +1060,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
     void awaitFinished(long timeoutNanos) throws InterruptedException {
         finished.await(
                 Math.max(0, timeoutNanos),
-                TimeUnit.NANOSECONDS);
+                TimeUnit.NANOSECONDS
+        );
     }
 }
