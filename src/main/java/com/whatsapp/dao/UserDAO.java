@@ -151,37 +151,55 @@ public class UserDAO {
         return users;
     }
 
-    // 5. Modifier un utilisateur
+    // 5. Modifier les informations du profil
     public boolean updateUser(User user) {
 
-        if (!isValidPhoneNumber(user.getPhoneNumber())) {
-            System.out.println("Le numéro doit contenir exactement 10 chiffres !");
+        if (user == null || user.getId() <= 0
+                || !isValidPhoneNumber(user.getPhoneNumber())) {
             return false;
         }
 
+        String checkUsername =
+                "SELECT id FROM users WHERE username = ? AND id <> ?";
+
+        String checkPhone =
+                "SELECT id FROM users WHERE phone_number = ? AND id <> ?";
+
         String sql = "UPDATE users SET username = ?, full_name = ?, "
-                + "phone_number = ?, profile_picture = ?, is_online = ?, last_seen = ? "
-                + "WHERE id = ?";
+                + "phone_number = ?, profile_picture = ? WHERE id = ?";
 
         try (Connection con = db.seConnecter()) {
 
             if (con == null) return false;
 
+            // Vérifier si le username est déjà utilisé
+            try (PreparedStatement ps = con.prepareStatement(checkUsername)) {
+                ps.setString(1, user.getUsername());
+                ps.setLong(2, user.getId());
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) return false;
+                }
+            }
+
+            // Vérifier si le numéro existe déjà
+            try (PreparedStatement ps = con.prepareStatement(checkPhone)) {
+                ps.setString(1, user.getPhoneNumber());
+                ps.setLong(2, user.getId());
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) return false;
+                }
+            }
+
+            // Effectuer la modification
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
                 ps.setString(1, user.getUsername());
                 ps.setString(2, user.getFullName());
                 ps.setString(3, user.getPhoneNumber());
                 ps.setString(4, user.getProfilePicture());
-                ps.setBoolean(5, user.isOnline());
-
-                if (user.getLastSeen() != null) {
-                    ps.setTimestamp(6, Timestamp.valueOf(user.getLastSeen()));
-                } else {
-                    ps.setNull(6, Types.TIMESTAMP);
-                }
-
-                ps.setLong(7, user.getId());
+                ps.setLong(5, user.getId());
 
                 return ps.executeUpdate() > 0;
             }

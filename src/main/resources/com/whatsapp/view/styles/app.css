@@ -230,7 +230,6 @@
     -fx-background-color: -color-hover;
     -fx-background-radius: 50%;
     -fx-alignment: CENTER;
-    -fx-margin: 0 0 8 0;
 }
 
 .empty-state-icon .ikonli-font-icon {
@@ -526,7 +525,7 @@
     -fx-border-color: -color-focus-ring;
 }
 
-.chat-screen .text-field:invalid,
+/* Erreur de champ : ajoutez la classe "error" au champ (JavaFX ne supporte pas :invalid) */
 .chat-screen .text-field.error {
     -fx-border-color: -color-danger;
 }
@@ -774,39 +773,41 @@
 
 .profile-card {
     -fx-alignment: TOP_CENTER;
-    -fx-spacing: 8px;
-    -fx-padding: 36 48 32 48;
+    -fx-padding: 36 44 32 44;
     -fx-background-color: -color-panel;
-    -fx-background-radius: 16px;
-    -fx-border-color: -color-border;
-    -fx-border-radius: 16px;
-    -fx-min-width: 360px;
+    -fx-background-radius: 20px;
+    -fx-border-color: -color-primary-border;
+    -fx-border-width: 1px;
+    -fx-border-radius: 20px;
+    -fx-min-width: 380px;
     -fx-max-width: 440px;
+    -fx-effect: dropshadow(gaussian, rgba(115, 69, 142, 0.30), 28, 0.15, 0, 6);
 }
 
 .profile-avatar {
-    -fx-pref-width: 88px;
-    -fx-pref-height: 88px;
-    -fx-min-width: 88px;
-    -fx-min-height: 88px;
-    -fx-max-width: 88px;
-    -fx-max-height: 88px;
-    -fx-background-color: -color-primary-strong;
+    -fx-pref-width: 96px;
+    -fx-pref-height: 96px;
+    -fx-min-width: 96px;
+    -fx-min-height: 96px;
+    -fx-max-width: 96px;
+    -fx-max-height: 96px;
+    -fx-background-color: linear-gradient(to bottom right, -color-primary, -color-primary-strong);
     -fx-background-radius: 50%;
-    -fx-border-color: -color-primary-border;
+    -fx-border-color: -color-accent;
     -fx-border-radius: 50%;
     -fx-border-width: 2px;
     -fx-alignment: CENTER;
+    -fx-effect: dropshadow(gaussian, rgba(196, 164, 218, 0.35), 16, 0.2, 0, 0);
 }
 
 .profile-avatar .ikonli-font-icon {
-    -fx-icon-color: -color-info;
-    -fx-icon-size: 44px;
+    -fx-icon-color: -color-on-primary;
+    -fx-icon-size: 50px;
 }
 
 .profile-name {
     -fx-text-fill: -color-heading;
-    -fx-font-size: 20px;
+    -fx-font-size: 22px;
     -fx-font-weight: bold;
 }
 
@@ -815,10 +816,15 @@
     -fx-font-size: 14px;
 }
 
+.profile-form {
+    -fx-padding: 18 0 0 0;
+    -fx-border-color: -color-divider transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
 .profile-details {
     -fx-spacing: 12px;
     -fx-padding: 20 0 0 0;
-    -fx-margin: 12 0 0 0;
     -fx-border-color: -color-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
@@ -833,20 +839,102 @@
     -fx-font-size: 14px;
 }
 
-.profile-sign-out {
-    -fx-margin: 16 0 0 0;
-    -fx-background-color: -color-hover;
+/* Champs du profil */
+.profile-card .text-field {
+    -fx-background-color: -color-input;
     -fx-text-fill: -color-text;
-    -fx-background-radius: 8px;
-    -fx-border-color: transparent;
-    -fx-border-radius: 8px;
-    -fx-padding: 9 16 9 16;
+    -fx-prompt-text-fill: -color-text-muted;
+    -fx-background-radius: 10px;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+    -fx-padding: 10 14 10 14;
+    -fx-font-size: 13px;
+}
+
+.profile-card .text-field:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.profile-card .text-field.error {
+    -fx-border-color: -color-danger;
+}
+
+/* Message (réutilise les couleurs info / success / error) */
+.profile-feedback {
+    -fx-padding: 10 14 10 14;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+    -fx-background-color: -color-info-bg;
+    -fx-border-color: -color-info-border;
+}
+
+.profile-feedback .ikonli-font-icon {
+    -fx-icon-size: 18px;
+    -fx-icon-color: -color-accent;
+}
+
+.profile-feedback.success {
+    -fx-background-color: -color-success-bg;
+    -fx-border-color: -color-success-border;
+}
+
+.profile-feedback.success .ikonli-font-icon {
+    -fx-icon-color: -color-success;
+}
+
+.profile-feedback.success .feedback-label {
+    -fx-text-fill: -color-success;
+}
+
+.profile-feedback.error {
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+}
+
+.profile-feedback.error .ikonli-font-icon {
+    -fx-icon-color: -color-danger;
+}
+
+.profile-feedback.error .feedback-label {
+    -fx-text-fill: -color-danger;
+}
+
+/* Boutons */
+.profile-save {
+    -fx-background-color: -color-primary;
+    -fx-text-fill: -color-on-primary;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-padding: 11 16 11 16;
+    -fx-cursor: hand;
+}
+
+.profile-save:hover {
+    -fx-background-color: -color-primary-hover;
+}
+
+.profile-save:pressed {
+    -fx-background-color: -color-primary-strong;
+}
+
+.profile-sign-out {
+    -fx-background-color: transparent;
+    -fx-text-fill: -color-accent;
+    -fx-border-color: -color-primary-border;
+    -fx-border-width: 1px;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-padding: 10 16 10 16;
     -fx-font-size: 13px;
     -fx-cursor: hand;
 }
 
 .profile-sign-out:hover {
-    -fx-background-color: #58346E;
+    -fx-background-color: -color-hover;
 }
 
 .profile-sign-out:focused {
@@ -882,10 +970,6 @@
     -fx-max-width: 430px;
 }
 
-.auth-header {
-    -fx-margin: 0 0 4 0;
-}
-
 .auth-logo {
     -fx-pref-width: 58px;
     -fx-pref-height: 58px;
@@ -898,7 +982,6 @@
     -fx-border-color: -color-primary-border;
     -fx-border-radius: 18px;
     -fx-border-width: 1px;
-    -fx-margin: 0 0 4 0;
 }
 
 .auth-logo .ikonli-font-icon {
