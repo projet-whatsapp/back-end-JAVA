@@ -573,6 +573,19 @@ public class ChatClient implements AutoCloseable {
     public CompletableFuture<Void> setViewing(long conversationId) {
         return request("SET_VIEWING", Map.of("conversationId", conversationId), Object.class).thenApply(ignored -> null);
     }
+    public CompletableFuture<Void> markRead(long conversationId) {
+        if (conversationId <= 0) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Invalid conversation id.")
+            );
+        }
+
+        return request(
+                "MARK_READ",
+                Map.of("conversationId", conversationId),
+                JsonObject.class
+        ).thenApply(ignored -> null);
+    }
     public CompletableFuture<Void> deleteMessage(long messageId) {
         return request(
                 "DELETE_MESSAGE",

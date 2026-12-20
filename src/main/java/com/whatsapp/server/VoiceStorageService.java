@@ -45,6 +45,9 @@ public class VoiceStorageService {
 
     public VoiceStorageService(Path root) {
         this.root = root.toAbsolutePath().normalize();
+
+        System.out.println("[Voice] Storage root: " + this.root);
+
     }
 
     public Path newTempFile() throws IOException {

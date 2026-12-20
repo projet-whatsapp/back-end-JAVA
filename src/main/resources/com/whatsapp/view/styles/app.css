@@ -1568,7 +1568,15 @@
 }
 
 /* Recording in progress: red button. */
+/* Recording in progress: red button. */
 .voice-button.recording {
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+}
+
+.voice-button.recording .ikonli-font-icon {
+    -fx-icon-color: -color-danger;
+}
 
 
 /* ==========================================================================

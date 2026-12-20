@@ -79,7 +79,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
             ClientManager clientManager,
             ChatRepository repository
     ) {
-        this(socket, clientManager, repository, new UserDAO(), new CallManager(), null);
+        this(socket, clientManager, repository,
+                new UserDAO(), new CallManager(), null);
     }
 
     public ClientHandler(
@@ -88,7 +89,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
             ChatRepository repository,
             UserDAO userDAO
     ) {
-        this(socket, clientManager, repository, userDAO, new CallManager(), null);
+        this(socket, clientManager, repository,
+                userDAO, new CallManager(), null);
     }
 
     public ClientHandler(
@@ -98,9 +100,13 @@ public class ClientHandler implements Runnable, AutoCloseable {
             CallManager callManager,
             WebRtcSignaling webRtcSignaling
     ) {
-        this(socket, clientManager, repository, new UserDAO(), callManager, webRtcSignaling);
+        this(socket, clientManager, repository,
+                new UserDAO(), callManager, webRtcSignaling);
     }
 
+    /**
+     * Main constructor.
+     */
     public ClientHandler(
             Socket socket,
             ClientManager clientManager,
@@ -114,9 +120,26 @@ public class ClientHandler implements Runnable, AutoCloseable {
         this.repository = repository;
         this.userDAO = userDAO != null ? userDAO : new UserDAO();
         this.callManager = callManager != null ? callManager : new CallManager();
+
         this.webRtcSignaling = webRtcSignaling != null
                 ? webRtcSignaling
                 : new WebRtcSignaling(this.callManager, clientManager);
+    }
+
+    /**
+     * Constructor compatible with Server.java.
+     */
+    public ClientHandler(
+            Socket socket,
+            ClientManager clientManager,
+            ChatRepository repository,
+            UserDAO userDAO,
+            CallManager callManager,
+            WebRtcSignaling webRtcSignaling,
+            Path mediaStorageDirectory
+    ) {
+        this(socket, clientManager, repository,
+                userDAO, callManager, webRtcSignaling);
     }
 
     public UUID getClientId() {
