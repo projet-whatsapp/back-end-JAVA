@@ -27,6 +27,16 @@ public class ClientManager {
         repository.setOnline(userId, true);
         client.setUserId(userId);
     }
+    public boolean isOnline(long userId) {
+        return clients.values().stream()
+                .anyMatch(c -> c.getUserId() != null && c.getUserId() == userId);
+    }
+
+    public boolean isViewing(long userId, long conversationId) {
+        return clients.values().stream()
+                .anyMatch(c -> c.getUserId() != null && c.getUserId() == userId
+                        && c.getViewingConversationId() == conversationId);
+    }
 
     public synchronized void removeClient(ClientHandler client, ChatRepository repository) {
         Long userId = client.getUserId();
@@ -43,6 +53,15 @@ public class ClientManager {
 
     public void publishMessage(Message message, Set<Long> members) {
         String frame = Protocol.JSON.toJson(Protocol.Envelope.event("MESSAGE_RECEIVED", message));
+        for (ClientHandler client : clients.values()) {
+            if (client.getUserId() != null && members.contains(client.getUserId())) {
+                client.sendMessage(frame);
+            }
+        }
+    }
+
+    public void publishEvent(String type, Object payload, Set<Long> members) {
+        String frame = Protocol.JSON.toJson(Protocol.Envelope.event(type, payload));
         for (ClientHandler client : clients.values()) {
             if (client.getUserId() != null && members.contains(client.getUserId())) {
                 client.sendMessage(frame);

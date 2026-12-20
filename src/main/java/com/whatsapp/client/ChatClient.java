@@ -28,6 +28,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import com.google.gson.JsonElement;
+import java.util.function.BiConsumer;
 
 /** Asynchronous socket gateway. UI listeners dispatch their updates onto the JavaFX thread. */
 public class ChatClient implements AutoCloseable {
@@ -44,6 +46,7 @@ public class ChatClient implements AutoCloseable {
     });
     private final Map<String, CompletableFuture<Envelope>> pending = new ConcurrentHashMap<>();
     private final List<Consumer<Message>> messageListeners = new CopyOnWriteArrayList<>();
+    private final List<BiConsumer<String, JsonElement>> eventListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<String>> disconnectListeners = new CopyOnWriteArrayList<>();
     private Socket socket;
     private BufferedWriter output;
@@ -132,6 +135,10 @@ public class ChatClient implements AutoCloseable {
                             try { listener.accept(message); } catch (RuntimeException ignored) { }
                         }
                     }
+                } else {
+                    for (BiConsumer<String, JsonElement> listener : eventListeners) {
+                        try { listener.accept(response.type(), response.payload()); } catch (RuntimeException ignored) { }
+                    }
                 }
             }
             disconnect(session, "Disconnected from the chat server.", new IOException("The server closed the connection."), false);
@@ -206,12 +213,19 @@ public class ChatClient implements AutoCloseable {
 
 
     public void addMessageListener(Consumer<Message> listener) { messageListeners.add(Objects.requireNonNull(listener)); }
+
     public CompletableFuture<Void> markRead(long conversationId) {
         return request("MARK_READ", Map.of("conversationId", conversationId), Object.class).thenApply(ignored -> null);
     }
-    public CompletableFuture<Void> deleteMessage(long messageId) {
-        return request("DELETE_MESSAGE", Map.of("messageId", messageId), Object.class).thenApply(ignored -> null);
+    public CompletableFuture<Void> setViewing(long conversationId) {
+        return request("SET_VIEWING", Map.of("conversationId", conversationId), Object.class).thenApply(ignored -> null);
     }
+
+public CompletableFuture<Void> deleteMessage(long conversationId, long messageId) {        return request("DELETE_MESSAGE", Map.of("conversationId", conversationId, "messageId", messageId), Object.class)
+                .thenApply(ignored -> null);
+    }
+public void addEventListener(BiConsumer<String, JsonElement> listener) { eventListeners.add(Objects.requireNonNull(listener)); }
+public void removeEventListener(BiConsumer<String, JsonElement> listener) { eventListeners.remove(listener); }
     public void removeMessageListener(Consumer<Message> listener) { messageListeners.remove(listener); }
     public void addDisconnectListener(Consumer<String> listener) { disconnectListeners.add(Objects.requireNonNull(listener)); }
     public void removeDisconnectListener(Consumer<String> listener) { disconnectListeners.remove(listener); }

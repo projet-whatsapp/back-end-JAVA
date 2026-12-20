@@ -12,7 +12,7 @@ import com.whatsapp.model.User;
 import com.whatsapp.protocol.Protocol;
 import com.whatsapp.protocol.Protocol.Envelope;
 import com.whatsapp.repository.ChatRepository;
-
+import com.whatsapp.model.MessageStatus;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -40,6 +40,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private BufferedWriter output;
     private volatile Long userId;
     private User authenticatedUser;
+    private volatile long viewingConversationId;
+    public long getViewingConversationId() { return viewingConversationId; }
 
     public ClientHandler(Socket socket, ClientManager clientManager, ChatRepository repository) {
         this(socket, clientManager, repository, new UserDAO());
@@ -234,9 +236,42 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "OPEN_CONVERSATION" -> repository.openDirectConversation(requireUser(), requiredLong(payload, "contactUserId"));
                 case "LIST_MESSAGES" -> repository.listMessages(requireUser(), requiredLong(payload, "conversationId"));
                 case "SEND_MESSAGE" -> sendChatMessage(requireUser(), requiredLong(payload, "conversationId"), requiredString(payload, "content"));
-                case "MARK_READ" -> Map.of("updated", messageRepository.markAsRead(requireUser(), requiredLong(payload, "conversationId")));
+                case "SET_VIEWING" -> {
+                    long conversationId = payload.has("conversationId") ? payload.get("conversationId").getAsLong() : 0;
+                    long me = requireUser();
+                    if (conversationId > 0) {
+                        int updated = messageRepository.markAsRead(me, conversationId);
+                        viewingConversationId = conversationId;
+                        if (updated > 0) {
+                            clientManager.publishEvent("MESSAGES_READ",
+                                    Map.of("conversationId", conversationId, "readerId", me),
+                                    repository.memberIds(conversationId));
+                        }
+                    } else {
+                        viewingConversationId = 0;
+                    }
+                    yield Map.of("viewing", conversationId);
+                }
+                case "MARK_READ" -> {
+                    long conversationId = requiredLong(payload, "conversationId");
+                    int updated = messageRepository.markAsRead(requireUser(), conversationId);
+                    if (updated > 0) {
+                        clientManager.publishEvent("MESSAGES_READ",
+                                Map.of("conversationId", conversationId, "readerId", requireUser()),
+                                repository.memberIds(conversationId));
+                    }
+                    yield Map.of("updated", updated);
+                }
                 case "DELETE_MESSAGE" -> {
-                    messageRepository.deleteMessage(requireUser(), requiredLong(payload, "messageId"));
+                    long conversationId = requiredLong(payload, "conversationId");
+                    long messageId = requiredLong(payload, "messageId");
+                    Set<Long> members = repository.memberIds(conversationId);
+                    if (!members.contains(requireUser())) {
+                        throw new IllegalArgumentException("You are not a member of this conversation.");
+                    }
+                    messageRepository.deleteMessage(requireUser(), messageId);
+                    clientManager.publishEvent("MESSAGE_DELETED",
+                            Map.of("conversationId", conversationId, "messageId", messageId), members);
                     yield Map.of("deleted", true);
                 }
                 case "LIST_PARTICIPANTS" -> conversationRepository.getParticipants(requireUser(), requiredLong(payload, "conversationId"));
@@ -259,16 +294,45 @@ public class ClientHandler implements Runnable, AutoCloseable {
         if (user == null) { throw new IllegalArgumentException("That user no longer exists."); }
         clientManager.selectUser(this, selectedId, repository);
         user.setOnline(true);
+        deliverPending();
         return user;
     }
+    private void deliverPending() {
+        try {
+            for (var conversation : repository.listConversations(userId)) {
+                if (messageRepository.markDelivered(userId, conversation.getId()) > 0) {
+                    clientManager.publishEvent("MESSAGES_DELIVERED",
+                            Map.of("conversationId", conversation.getId(), "readerId", userId),
+                            repository.memberIds(conversation.getId()));
+                }
+            }
+        } catch (SQLException exception) {
+            System.err.println("Could not mark pending messages as delivered.");
+        }
+    }
+
+
 
     private Message sendChatMessage(long senderId, long conversationId, String content) throws SQLException {
         Set<Long> members = repository.memberIds(conversationId);
         Message message = repository.sendMessage(senderId, conversationId, content);
+        for (long memberId : members) {
+            if (memberId == senderId) continue;
+            if (clientManager.isViewing(memberId, conversationId)) {
+                messageRepository.markAsRead(memberId, conversationId);
+                message.setStatus(MessageStatus.READ);
+                clientManager.publishEvent("MESSAGES_READ",
+                        Map.of("conversationId", conversationId, "readerId", memberId), members);
+            } else if (clientManager.isOnline(memberId)) {
+                messageRepository.markDelivered(memberId, conversationId);
+                if (message.getStatus() != MessageStatus.READ) message.setStatus(MessageStatus.DELIVERED);
+                clientManager.publishEvent("MESSAGES_DELIVERED",
+                        Map.of("conversationId", conversationId, "readerId", memberId), members);
+            }
+        }
         clientManager.publishMessage(message, members);
         return message;
     }
-
     private long requireUser() {
         if (userId == null) { throw new IllegalStateException("Select an existing user first."); }
         return userId;
