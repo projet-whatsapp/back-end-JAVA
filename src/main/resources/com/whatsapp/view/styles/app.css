@@ -1,3 +1,4 @@
+
 @import url("tokens.css");
 
 /* ==========================================================================
@@ -6,6 +7,7 @@
    2. Shared controls         6. Welcome               10. Feedback banners
    3. App shell & sidebar     7. Chat layout           11. Profile
    4. Buttons & inputs        8. Conversations         12. Empty states
+   13. Calls (hall, scène d'appel, commandes)
    ========================================================================== */
 
 /* =================================
@@ -1567,6 +1569,157 @@
 
 /* Recording in progress: red button. */
 .voice-button.recording {
+
+
+/* ==========================================================================
+   13. CALLS (HALL, SCÈNE D'APPEL, COMMANDES)
+   Réutilise exclusivement les tokens de tokens.css.
+   ========================================================================== */
+
+.calls-screen {
+    -fx-background-color: -color-bg;
+}
+
+/* ----- Hall ----- */
+
+.calls-lobby {
+    -fx-padding: 28 28 20 28;
+}
+
+.calls-header {
+    -fx-padding: 0 0 18 0;
+}
+
+.calls-lobby-body {
+    -fx-max-width: 640px;
+    -fx-alignment: TOP_LEFT;
+}
+
+.call-contact-list {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+.call-contact-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 2 0 2 0;
+}
+
+.call-contact-list .list-cell:empty {
+    -fx-background-color: transparent;
+}
+
+.call-contact-list .list-cell:hover .conversation-cell {
+    -fx-background-color: -p-white-04;
+}
+
+.call-contact-list .list-cell:selected .conversation-cell {
+    -fx-background-color: transparent;
+}
+
+.call-contact-list .conversation-cell.offline .conversation-name {
+    -fx-text-fill: -color-text-secondary;
+}
+
+.call-contact-meta {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 12px;
+}
+
+.call-contact-action .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+    -fx-icon-size: 19px;
+}
+
+.call-contact-action:hover {
+    -fx-background-color: -color-primary-soft;
+    -fx-background-radius: 999px;
+}
+
+.call-contact-action:disabled {
+    -fx-opacity: 0.4;
+}
+
+/* ----- Scène d'appel ----- */
+
+.call-stage {
+    -fx-background-color:
+            radial-gradient(center 50% 38%, radius 55%, rgba(16, 185, 129, 0.10), transparent),
+            linear-gradient(to bottom, -p-obsidian-900, -p-obsidian-950);
+}
+
+.call-video-pane {
+    -fx-background-color: -p-obsidian-950;
+}
+
+.call-identity {
+    -fx-padding: 0 24 96 24;
+}
+
+.call-type-label {
+    -fx-text-fill: -color-text-faint;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 0 14 0;
+}
+
+.call-avatar-stack {
+    -fx-padding: 0 0 12 0;
+}
+
+.avatar-xl {
+    -fx-pref-width: 132px;
+    -fx-pref-height: 132px;
+    -fx-min-width: 132px;
+    -fx-min-height: 132px;
+    -fx-max-width: 132px;
+    -fx-max-height: 132px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-width: 2px;
+}
+
+.avatar-xl .avatar-initials {
+    -fx-font-size: 44px;
+}
+
+.call-halo {
+    -fx-pref-width: 132px;
+    -fx-pref-height: 132px;
+    -fx-min-width: 132px;
+    -fx-min-height: 132px;
+    -fx-max-width: 132px;
+    -fx-max-height: 132px;
+    -fx-background-color: rgba(16, 185, 129, 0.28);
+    -fx-background-radius: 999px;
+    -fx-opacity: 0;
+}
+
+.call-peer-name {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+}
+
+.call-peer-username {
+    -fx-text-fill: -color-text-muted;
+    -fx-font-size: 14px;
+}
+
+.call-status-pill {
+    -fx-padding: 6 14 6 12;
+    -fx-background-color: -color-panel;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+}
+
+.call-status-pill.ended {
+    -fx-background-color: -color-elevated;
+}
+
+.call-status-pill.failed {
     -fx-background-color: -color-danger-bg;
     -fx-border-color: -color-danger-border;
 }
@@ -1627,3 +1780,274 @@
 .own-message .voice-time {
     -fx-text-fill: -bubble-own-meta;
 }
+.call-status-text {
+    -fx-text-fill: -color-text;
+    -fx-font-size: 14px;
+}
+
+.call-status-pill.failed .call-status-text {
+    -fx-text-fill: -color-danger;
+}
+
+.call-timer {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 0 0 0;
+}
+
+.call-detail {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 14px;
+    -fx-text-alignment: CENTER;
+    -fx-padding: 6 0 0 0;
+}
+
+.call-badge {
+    -fx-padding: 4 12 4 10;
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+}
+
+.call-badge .ikonli-font-icon {
+    -fx-icon-color: -color-danger-icon;
+    -fx-icon-size: 14px;
+}
+
+.call-badge-text {
+    -fx-text-fill: -color-danger;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+/* ----- Vidéo ----- */
+
+.call-video-header {
+    -fx-padding: 10 16 10 16;
+    -fx-background-color: rgba(11, 15, 20, 0.62);
+    -fx-background-radius: 14px;
+    -fx-border-color: -p-white-08;
+    -fx-border-radius: 14px;
+}
+
+.call-header-name {
+    -fx-text-fill: -color-heading;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.call-header-status {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 13px;
+}
+
+.call-pip {
+    -fx-background-color: -color-elevated;
+    -fx-background-radius: 14px;
+    -fx-border-color: -color-border-strong;
+    -fx-border-radius: 14px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, -p-black-55, 16, 0.2, 0, 4);
+}
+
+.call-pip-off {
+    -fx-background-color: -color-panel;
+}
+
+.call-pip-off-label {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.call-pip-mic-off {
+    -fx-pref-width: 26px;
+    -fx-pref-height: 26px;
+    -fx-min-width: 26px;
+    -fx-min-height: 26px;
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+}
+
+.call-pip-mic-off .ikonli-font-icon {
+    -fx-icon-color: -color-danger-icon;
+    -fx-icon-size: 14px;
+}
+
+/* ----- Commandes ----- */
+
+.call-dock {
+    -fx-padding: 0 24 28 24;
+}
+
+.call-controls {
+    -fx-padding: 10 16 10 16;
+    -fx-background-color: rgba(21, 29, 39, 0.88);
+    -fx-background-radius: 999px;
+    -fx-border-color: -color-border-subtle;
+    -fx-border-radius: 999px;
+    -fx-effect: dropshadow(gaussian, -p-black-40, 18, 0.2, 0, 4);
+}
+
+.call-control-caption {
+    -fx-text-fill: -color-text-secondary;
+    -fx-font-size: 13px;
+}
+
+.call-toggle-button,
+.call-accept-button,
+.call-reject-button,
+.call-end-button {
+    -fx-content-display: GRAPHIC_ONLY;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+}
+
+.call-toggle-button {
+    -fx-min-width: 52px;
+    -fx-pref-width: 52px;
+    -fx-max-width: 52px;
+    -fx-min-height: 52px;
+    -fx-pref-height: 52px;
+    -fx-max-height: 52px;
+    -fx-background-color: -color-elevated;
+    -fx-border-color: -color-border;
+}
+
+.call-toggle-button .ikonli-font-icon {
+    -fx-icon-color: -color-text;
+    -fx-icon-size: 22px;
+}
+
+.call-toggle-button:hover {
+    -fx-background-color: -color-hover;
+    -fx-border-color: -color-border-strong;
+}
+
+.call-toggle-button:pressed {
+    -fx-background-color: -color-pressed;
+}
+
+.call-toggle-button:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.call-toggle-button:disabled {
+    -fx-opacity: 0.45;
+}
+
+.call-toggle-button.off {
+    -fx-background-color: -color-danger-bg;
+    -fx-border-color: -color-danger-border;
+}
+
+.call-toggle-button.off .ikonli-font-icon {
+    -fx-icon-color: -color-danger-icon;
+}
+
+.call-toggle-button.off:hover {
+    -fx-background-color: -p-rose-800;
+}
+
+.call-end-button,
+.call-reject-button {
+    -fx-min-width: 64px;
+    -fx-pref-width: 64px;
+    -fx-max-width: 64px;
+    -fx-min-height: 64px;
+    -fx-pref-height: 64px;
+    -fx-max-height: 64px;
+    -fx-background-color: -p-rose-400;
+    -fx-border-color: transparent;
+}
+
+.call-end-button .ikonli-font-icon,
+.call-reject-button .ikonli-font-icon {
+    -fx-icon-color: -p-obsidian-950;
+    -fx-icon-size: 26px;
+}
+
+.call-end-button:hover,
+.call-reject-button:hover {
+    -fx-background-color: -p-rose-300;
+}
+
+.call-end-button:pressed,
+.call-reject-button:pressed {
+    -fx-background-color: -p-rose-400;
+    -fx-opacity: 0.85;
+}
+
+.call-end-button:focused,
+.call-reject-button:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.call-accept-button {
+    -fx-min-width: 64px;
+    -fx-pref-width: 64px;
+    -fx-max-width: 64px;
+    -fx-min-height: 64px;
+    -fx-pref-height: 64px;
+    -fx-max-height: 64px;
+    -fx-background-color: -p-emerald-500;
+    -fx-border-color: transparent;
+}
+
+.call-accept-button .ikonli-font-icon {
+    -fx-icon-color: -p-obsidian-950;
+    -fx-icon-size: 26px;
+}
+
+.call-accept-button:hover {
+    -fx-background-color: -p-emerald-400;
+}
+
+.call-accept-button:pressed {
+    -fx-background-color: -p-emerald-500;
+    -fx-opacity: 0.85;
+}
+
+.call-accept-button:focused {
+    -fx-border-color: -color-focus-ring;
+}
+
+.call-end-button:disabled,
+.call-reject-button:disabled,
+.call-accept-button:disabled {
+    -fx-opacity: 0.5;
+}
+
+/* ----- Bandeau d'avertissement (reconnexion) ----- */
+
+.feedback-banner.warning {
+    -fx-background-color: -color-warning-bg;
+    -fx-border-color: -color-warning-border;
+}
+
+.feedback-banner.warning .ikonli-font-icon {
+    -fx-icon-color: -color-warning;
+}
+
+.feedback-banner.warning .feedback-label {
+    -fx-text-fill: -color-warning;
+}
+
+/* ----- Pastille d'appel actif dans la sidebar ----- */
+
+.nav-button.has-active-call {
+    -fx-background-color: -color-primary-soft;
+    -fx-border-color: -color-primary-border;
+}
+
+.nav-button.has-active-call .ikonli-font-icon {
+    -fx-icon-color: -color-accent;
+}
+

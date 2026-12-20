@@ -1,3 +1,4 @@
+
 package com.whatsapp.controller;
 
 import com.whatsapp.model.User;
@@ -51,6 +52,14 @@ public class SidebarController implements AutoCloseable {
             case "groups" -> setActive(groupsButton);
             case "profile" -> setActive(profileButton);
             default -> { }
+        }
+    }
+
+    /** Met en évidence le bouton Appels tant qu'un appel est en cours. */
+    public void setCallsActive(boolean active) {
+        callsButton.getStyleClass().remove("has-active-call");
+        if (active) {
+            callsButton.getStyleClass().add("has-active-call");
         }
     }
 
