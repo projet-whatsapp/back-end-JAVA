@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.whatsapp.dao.UserDAO;
 import com.whatsapp.media.WebRtcSignaling;
 import com.whatsapp.model.Message;
+import com.whatsapp.model.FileType;
 import com.whatsapp.model.User;
 import com.whatsapp.protocol.Protocol;
 import com.whatsapp.protocol.Protocol.Envelope;
@@ -35,7 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-
+import java.nio.file.Files;
 public class ClientHandler implements Runnable, AutoCloseable {
 
     /** SCRUM-20: empêche une connexion de remplir le disque avec des uploads partiels parallèles. */
@@ -47,6 +48,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final CallManager callManager;
     private final WebRtcSignaling webRtcSignaling;
     private final UserDAO userDAO;
+    private final Path mediaStorageDirectory;
 
     private final MessageRepository messageRepository = new MessageRepository();
     private final ConversationRepository conversationRepository = new ConversationRepository();
@@ -115,15 +117,15 @@ public class ClientHandler implements Runnable, AutoCloseable {
             CallManager callManager,
             WebRtcSignaling webRtcSignaling
     ) {
-        this.socket = socket;
-        this.clientManager = clientManager;
-        this.repository = repository;
-        this.userDAO = userDAO != null ? userDAO : new UserDAO();
-        this.callManager = callManager != null ? callManager : new CallManager();
-
-        this.webRtcSignaling = webRtcSignaling != null
-                ? webRtcSignaling
-                : new WebRtcSignaling(this.callManager, clientManager);
+        this(
+                socket,
+                clientManager,
+                repository,
+                userDAO,
+                callManager,
+                webRtcSignaling,
+                Path.of("uploads")
+        );
     }
 
     /**
@@ -138,8 +140,19 @@ public class ClientHandler implements Runnable, AutoCloseable {
             WebRtcSignaling webRtcSignaling,
             Path mediaStorageDirectory
     ) {
-        this(socket, clientManager, repository,
-                userDAO, callManager, webRtcSignaling);
+        this.socket = socket;
+        this.clientManager = clientManager;
+        this.repository = repository;
+        this.userDAO = userDAO != null ? userDAO : new UserDAO();
+        this.callManager = callManager != null ? callManager : new CallManager();
+
+        this.webRtcSignaling = webRtcSignaling != null
+                ? webRtcSignaling
+                : new WebRtcSignaling(this.callManager, clientManager);
+
+        this.mediaStorageDirectory = mediaStorageDirectory
+                .toAbsolutePath()
+                .normalize();
     }
 
     public UUID getClientId() {
@@ -571,7 +584,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
                                 requireUser(),
                                 requiredLong(payload, "conversationId")
                         );
-
+                case "SEND_ATTACHMENT" ->
+                        sendAttachment(requireUser(), payload);
                 case "SEND_MESSAGE" ->
                         sendChatMessage(
                                 requireUser(),
@@ -770,7 +784,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
             System.err.println("====================================");
 
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | IOException exception) {
 
             // Diagnostic: sans cette trace, les erreurs inattendues sont invisibles.
             exception.printStackTrace();
@@ -874,7 +888,63 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         return message;
     }
+    private Message sendAttachment(
+            long senderId,
+            JsonObject payload
+    ) throws SQLException, IOException {
 
+        long conversationId = requiredLong(payload, "conversationId");
+        String fileName = requiredString(payload, "fileName");
+        String storedName = requiredString(payload, "storedName");
+        String type = requiredString(payload, "fileType");
+        String mimeType = requiredString(payload, "mimeType");
+        long fileSize = requiredLong(payload, "fileSize");
+
+        FileType fileType;
+
+        try {
+            fileType = FileType.valueOf(type);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid file type.");
+        }
+
+        if (!Set.of("IMAGE", "VIDEO", "FILE").contains(type)) {
+            throw new IllegalArgumentException("Unsupported file type.");
+        }
+
+        if (fileSize <= 0 || fileSize > 100L * 1024 * 1024) {
+            throw new IllegalArgumentException("Invalid file size.");
+        }
+
+        if (!storedName.matches("[a-fA-F0-9-]+\\.[a-zA-Z0-9]+")) {
+            throw new IllegalArgumentException("Invalid stored file name.");
+        }
+
+        Path filePath = mediaStorageDirectory.resolve(storedName).normalize();
+
+        if (!filePath.startsWith(mediaStorageDirectory)
+                || !Files.isRegularFile(filePath)
+                || Files.size(filePath) != fileSize) {
+            throw new IllegalArgumentException("Uploaded file not found or invalid.");
+        }
+
+        Set<Long> members = repository.memberIds(conversationId);
+
+        Message message = repository.saveAttachment(
+                senderId,
+                conversationId,
+                fileName,
+                fileName,
+                filePath.toString(),
+                fileType,
+                mimeType,
+                fileSize
+        );
+
+        clientManager.publishMessage(message, members);
+
+        return message;
+    }
     // =========================================================
     // SCRUM-20 : MESSAGES VOCAUX
     // =========================================================

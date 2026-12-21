@@ -164,7 +164,7 @@
             <HBox spacing="10" alignment="BOTTOM_RIGHT" styleClass="composer-bar">
 
                 <MenuButton fx:id="attachMenuButton"
-                            accessibleText="Attach media (preview only)"
+                            accessibleText="Attach image, video or document"
                             styleClass="attach-button">
 
                     <graphic>
@@ -172,8 +172,7 @@
                     </graphic>
 
                     <tooltip>
-                        <Tooltip text="Preview an image, video, or document (media sending is not yet available)"/>
-                    </tooltip>
+                        <Tooltip text="Attach an image, video or document to your message"/>                    </tooltip>
 
                     <items>
                         <MenuItem text="Image" onAction="#selectImage">
