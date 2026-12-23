@@ -4,140 +4,81 @@
 <?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<BorderPane xmlns="http://javafx.com/javafx/21"
+<StackPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="com.whatsapp.controller.MessagesController"
             stylesheets="@../styles/app.css"
             styleClass="chat-screen">
+    <BorderPane fx:id="workspace">
 
-    <top>
-        <VBox spacing="8" styleClass="connection-bar">
-
-            <HBox spacing="12" alignment="CENTER_LEFT" styleClass="connection-header-row">
-                <Label text="Messages" styleClass="screen-title"/>
-
-                <HBox spacing="7" alignment="CENTER_LEFT" styleClass="status-pill">
-                    <Region fx:id="statusDot" styleClass="status-dot"/>
-                    <Label fx:id="connectionLabel"
-                           text="Disconnected"
-                           styleClass="muted-label"/>
-                </HBox>
-
-                <Region HBox.hgrow="ALWAYS"/>
-
-                <Button fx:id="connectButton"
-                        text="Connect"
-                        onAction="#connect"
-                        styleClass="button-secondary"/>
-
-                <Button fx:id="refreshButton"
-                        text="Refresh"
-                        onAction="#refresh"
-                        styleClass="button-secondary"/>
-            </HBox>
-
-            <Button fx:id="devToolsToggle"
-                    onAction="#toggleDevTools"
-                    styleClass="dev-tools-toggle"
-                    accessibleText="Show developer tools">
-                <graphic>
-                    <FontIcon fx:id="devToolsChevron" iconLiteral="mdi2c-chevron-right" iconSize="16"/>
-                </graphic>
-                <text>Developer tools</text>
-            </Button>
-
-            <VBox fx:id="devToolsPanel"
-                  spacing="8"
-                  styleClass="dev-tools-panel"
-                  visible="false"
-                  managed="false">
-                <Label text="Test as existing user (development mode)"
-                       styleClass="field-label"
-                       labelFor="$userSelector"/>
-                <HBox spacing="10" alignment="CENTER_LEFT">
-                    <ComboBox fx:id="userSelector"
-                              promptText="Choose a database user"
-                              maxWidth="Infinity"
-                              accessibleText="Choose a database user"
-                              HBox.hgrow="ALWAYS"/>
-                    <Button fx:id="useUserButton"
-                            text="Use this user"
-                            onAction="#useUser"
-                            styleClass="button-secondary"/>
-                </HBox>
-            </VBox>
-
-        </VBox>
-    </top>
 
     <left>
-        <VBox spacing="10"
-              prefWidth="300"
-              minWidth="260"
-              styleClass="conversation-panel">
-
-            <Label text="Contacts" styleClass="section-title"/>
-
-            <Label text="Add by username or phone"
-                   styleClass="field-label"
-                   labelFor="$contactInput"/>
-
-            <HBox spacing="8" alignment="CENTER_LEFT">
-                <TextField fx:id="contactInput"
-                           promptText="Username or phone"
-                           onAction="#addContact"
-                           accessibleText="Username or phone number"
-                           HBox.hgrow="ALWAYS"/>
-
-                <Button fx:id="addContactButton"
-                        text="Add"
-                        onAction="#addContact"
-                        styleClass="button-secondary"
-                        accessibleText="Add existing contact"/>
+        <VBox fx:id="chats" minWidth="0" prefWidth="324" spacing="14" styleClass="conversation-panel">
+            <HBox alignment="CENTER_LEFT">
+                <Label text="Chats" styleClass="screen-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="newChat" onAction="#focusContactInput" accessibleText="New conversation" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2s-square-edit-outline" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="New conversation"/></tooltip>
+                </Button>
             </HBox>
-
-            <Label fx:id="contactErrorLabel"
-                   styleClass="field-error"
-                   wrapText="true"
-                   visible="false"
-                   managed="false"/>
-
-            <HBox spacing="8" alignment="CENTER_LEFT">
-                <ComboBox fx:id="contactSelector"
-                          promptText="Choose a contact"
-                          maxWidth="Infinity"
-                          accessibleText="Choose a contact"
-                          HBox.hgrow="ALWAYS"/>
-
-                <Button fx:id="openChatButton"
-                        text="Open chat"
-                        onAction="#openChat"
-                        styleClass="button-secondary"/>
+            <StackPane>
+                <TextField fx:id="search" promptText="Search conversations…" accessibleText="Search conversations"/>
+                <FontIcon iconLiteral="mdi2m-magnify" iconSize="19" StackPane.alignment="CENTER_LEFT" translateX="10" mouseTransparent="true"/>
+                <Button fx:id="clearSearch" text="×" onAction="#clearSearch" styleClass="link-button" accessibleText="Clear search" StackPane.alignment="CENTER_RIGHT"/>
+            </StackPane>
+            <HBox fx:id="filters" spacing="5" alignment="CENTER_LEFT"/>
+            <HBox alignment="CENTER_LEFT" spacing="8">
+                <Label fx:id="recentLabel" text="RECENT" styleClass="eyebrow"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label fx:id="chatCount" styleClass="muted-label"/>
             </HBox>
-
-            <Separator/>
-
-            <Label text="Conversations" styleClass="section-title"/>
-
-            <ListView fx:id="conversationList"
-                      styleClass="conversation-list"
-                      VBox.vgrow="ALWAYS"/>
-
+            <ListView fx:id="conversationList" styleClass="conversation-list" VBox.vgrow="ALWAYS"/>
+            <HBox spacing="8" alignment="CENTER_LEFT" styleClass="status-pill">
+                <Region fx:id="statusDot" styleClass="status-dot"/>
+                <Label fx:id="connectionLabel" text="Disconnected" styleClass="muted-label" minWidth="0"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="retry" text="Retry" onAction="#connect" styleClass="link-button"/>
+            </HBox>
         </VBox>
     </left>
-
     <center>
-        <VBox styleClass="message-panel">
-
-            <VBox spacing="2" styleClass="chat-header">
-                <Label fx:id="conversationTitle"
+        <VBox styleClass="message-panel" minWidth="0">
+            <HBox styleClass="chat-header">
+                <StackPane fx:id="peerAvatar" onMouseClicked="#openInfo"/>
+                <VBox spacing="2" minWidth="0" alignment="CENTER_LEFT" HBox.hgrow="ALWAYS" onMouseClicked="#openInfo">
+                    <Label fx:id="conversationTitle" minWidth="0"
                        text="Messages"
                        styleClass="section-title"/>
-                <Label fx:id="conversationSubtitle"
+                <Label fx:id="conversationSubtitle" minWidth="0"
                        text="Select a conversation to start messaging"
                        styleClass="chat-header-subtitle"/>
-            </VBox>
 
+                </VBox>
+                <Button fx:id="audio" onAction="#audioCall" accessibleText="Audio call" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2p-phone-outline" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="Audio call"/></tooltip>
+                </Button>
+                <Button fx:id="video" onAction="#videoCall" accessibleText="Video call" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2v-video-outline" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="Video call"/></tooltip>
+                </Button>
+                <Button fx:id="find" onAction="#toggleFind" accessibleText="Find in chat" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2m-magnify" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="Find in chat"/></tooltip>
+                </Button>
+                <Button fx:id="info" onAction="#toggleInfo" accessibleText="Conversation details" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2i-information-outline" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="Conversation details"/></tooltip>
+                </Button>
+            </HBox>
+            <HBox fx:id="findBar" visible="false" managed="false" spacing="8" alignment="CENTER_LEFT" styleClass="find-bar">
+                <TextField fx:id="query" prefWidth="135" maxWidth="Infinity" promptText="Find in chat" minWidth="0" accessibleText="Find in chat" onAction="#findNext" HBox.hgrow="ALWAYS"/>
+                <Label fx:id="matches" styleClass="muted-label"/>
+                <Button text="↑" accessibleText="Previous result" onAction="#findPrevious" styleClass="icon-button"/>
+                <Button text="↓" accessibleText="Next result" onAction="#findNext" styleClass="icon-button"/>
+                <Button text="×" accessibleText="Close search" onAction="#toggleFind" styleClass="icon-button"/>
+            </HBox>
             <StackPane VBox.vgrow="ALWAYS" styleClass="message-workspace">
 
                 <ListView fx:id="messageList"
@@ -161,7 +102,7 @@
                   visible="false"
                   managed="false"/>
 
-            <HBox spacing="10" alignment="BOTTOM_RIGHT" styleClass="composer-bar">
+            <StackPane styleClass="composer-wrap"><HBox spacing="10" alignment="CENTER" styleClass="composer-bar">
 
                 <MenuButton fx:id="attachMenuButton"
                             accessibleText="Attach image, video or document"
@@ -196,12 +137,16 @@
                 </MenuButton>
 
                 <TextArea fx:id="messageInput"
-                          promptText="Write a message… (Ctrl+Enter to send)"
+                          promptText="Write a message…"
                           accessibleText="Write a message"
                           wrapText="true"
-                          prefRowCount="2"
+                          prefRowCount="1" minWidth="0"
                           HBox.hgrow="ALWAYS"/>
 
+                <Button fx:id="emoji" styleClass="icon-button" onAction="#chooseEmoji" accessibleText="Insert emoji">
+                    <graphic><FontIcon iconLiteral="mdi2e-emoticon-outline" iconSize="21"/></graphic>
+                    <tooltip><Tooltip text="Insert emoji"/></tooltip>
+                </Button>
                 <Button fx:id="sendButton"
                         onAction="#sendMessage"
                         styleClass="send-icon-button"
@@ -212,7 +157,7 @@
                 </Button>
 
                 <Button fx:id="voiceButton"
-                        text="Record"
+                        contentDisplay="GRAPHIC_ONLY"
                         onAction="#toggleVoiceRecording"
                         styleClass="voice-button"
                         accessibleText="Record or stop voice message">
@@ -225,13 +170,122 @@
                     </tooltip>
                 </Button>
 
-            </HBox>
+            </HBox></StackPane>
 
         </VBox>
-    </center>
 
-    <bottom>
-        <HBox fx:id="feedbackBanner"
+    </center>
+    <right>
+        <VBox fx:id="details" minWidth="0" visible="false" managed="false" spacing="16" prefWidth="292" styleClass="details">
+            <HBox alignment="CENTER_LEFT">
+                <Label fx:id="detailsTitle" text="Chat details" styleClass="section-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="closeInfo" onAction="#toggleInfo" accessibleText="Close details" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2c-close" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="Close details"/></tooltip>
+                </Button>
+            </HBox>
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="info-scroll" VBox.vgrow="ALWAYS">
+                <VBox spacing="16" minWidth="0" styleClass="info-content">
+                    <VBox fx:id="identity" alignment="CENTER" spacing="8"/>
+                    <VBox fx:id="sections" spacing="12" minWidth="0"/>
+                </VBox>
+            </ScrollPane>
+        </VBox>
+    </right>
+    </BorderPane>
+    <StackPane fx:id="shade" visible="false" managed="false" styleClass="shade">
+        <VBox styleClass="modal-card" maxWidth="468" maxHeight="-Infinity" spacing="16">
+            <HBox alignment="CENTER_LEFT">
+                <Label fx:id="sheetTitle" styleClass="screen-title"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="closeSheet" onAction="#hideSheet" accessibleText="Close dialog" styleClass="icon-button">
+                    <graphic><FontIcon iconLiteral="mdi2c-close" iconSize="20"/></graphic>
+                    <tooltip><Tooltip text="Close dialog"/></tooltip>
+                </Button>
+            </HBox>
+            <VBox fx:id="contactBox" spacing="12">
+                <Label text="Add by username or phone"
+                   styleClass="field-label"
+                   labelFor="$contactInput"/>
+
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <TextField fx:id="contactInput"
+                           promptText="Username or phone"
+                           onAction="#addContact"
+                           accessibleText="Username or phone number"
+                           HBox.hgrow="ALWAYS"/>
+
+                <Button fx:id="addContactButton"
+                        text="Add"
+                        onAction="#addContact"
+                        styleClass="button-secondary"
+                        accessibleText="Add existing contact"/>
+            </HBox>
+
+            <Label fx:id="contactErrorLabel"
+                   styleClass="field-error"
+                   wrapText="true"
+                   visible="false"
+                   managed="false"/>
+
+                <Separator/>
+                <TextField fx:id="contactSearch" promptText="Search contacts" accessibleText="Search contacts"/>
+                <ListView fx:id="contactSelector" prefHeight="138" styleClass="conversation-list" accessibleText="Contacts"/>
+                <Button fx:id="openChatButton" maxWidth="Infinity" text="Open chat" onAction="#openChat" styleClass="button-primary"/>
+            </VBox>
+            <VBox fx:id="settingsBox" spacing="12">
+                <Label text="Appearance" styleClass="section-title"/>
+                <CheckBox fx:id="dark" text="Dark theme" onAction="#switchTheme"/>
+                <CheckBox fx:id="enterSend" text="Send with Enter (Shift+Enter for a new line)"/>
+                <Separator/>
+                <Label text="Advanced" styleClass="section-title"/>
+                <HBox spacing="12">
+                    <Button fx:id="connectButton"
+                        text="Connect"
+                        onAction="#connect"
+                        styleClass="button-secondary"/>
+
+                <Button fx:id="refreshButton"
+                        text="Refresh"
+                        onAction="#refresh"
+                        styleClass="button-secondary"/>
+
+                </HBox>
+                <Button fx:id="devToolsToggle"
+                    onAction="#toggleDevTools"
+                    styleClass="dev-tools-toggle"
+                    accessibleText="Show developer tools">
+                <graphic>
+                    <FontIcon fx:id="devToolsChevron" iconLiteral="mdi2c-chevron-right" iconSize="16"/>
+                </graphic>
+                <text>Developer tools</text>
+            </Button>
+
+            <VBox fx:id="devToolsPanel"
+                  spacing="8"
+                  styleClass="dev-tools-panel"
+                  visible="false"
+                  managed="false">
+                <Label text="Test as existing user (development mode)"
+                       styleClass="field-label"
+                       labelFor="$userSelector"/>
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <ComboBox fx:id="userSelector"
+                              promptText="Choose a database user"
+                              maxWidth="Infinity"
+                              accessibleText="Choose a database user"
+                              HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="useUserButton"
+                            text="Use this user"
+                            onAction="#useUser"
+                            styleClass="button-secondary"/>
+                </HBox>
+            </VBox>
+            </VBox>
+        </VBox>
+    </StackPane>
+    <HBox fx:id="feedbackBanner" StackPane.alignment="TOP_CENTER" maxHeight="-Infinity" maxWidth="560" translateY="12"
               spacing="10"
               alignment="CENTER_LEFT"
               styleClass="feedback-banner"
@@ -261,6 +315,5 @@
             </Button>
 
         </HBox>
-    </bottom>
 
-</BorderPane>
+</StackPane>

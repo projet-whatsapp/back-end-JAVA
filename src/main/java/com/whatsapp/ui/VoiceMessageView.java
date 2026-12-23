@@ -60,15 +60,20 @@ public final class VoiceMessageView extends HBox {
 
         getStyleClass().add("voice-player");
         setAlignment(Pos.CENTER_LEFT);
-        setSpacing(10);
+        setSpacing(8);
+        setMinWidth(142);
+        setPrefWidth(240);
+        setMaxWidth(260);
+        playButton.setTooltip(new javafx.scene.control.Tooltip("Play or pause voice message"));
 
         playButton.getStyleClass().add("voice-play-button");
         playButton.setAccessibleText("Play or pause voice message");
         playButton.setOnAction(event -> togglePlayback());
 
         progress.getStyleClass().add("voice-slider");
-        progress.setPrefWidth(170);
-        progress.setMinWidth(90);
+        progress.setPrefWidth(166);
+        progress.setMaxWidth(205);
+        progress.setMinWidth(48);
         progress.setDisable(true); // enabled once the audio is loaded
         progress.setAccessibleText("Voice message position");
 
@@ -87,7 +92,11 @@ public final class VoiceMessageView extends HBox {
         timeLabel.getStyleClass().add("voice-time");
         timeLabel.setText("0:00 / " + clock(fallbackDurationMs));
 
-        getChildren().addAll(playButton, timeLabel);
+        var timeline = new javafx.scene.layout.VBox(2, progress, timeLabel);
+        timeline.setMinWidth(86);
+        timeline.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(timeline, javafx.scene.layout.Priority.ALWAYS);
+        getChildren().addAll(playButton, timeline);
     }
 
     // ------------------------------------------------------------ playback

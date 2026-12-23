@@ -53,17 +53,56 @@ public class MessageRepository {
         }
     }
 
-    /** Diagramme : Message.delete(). Seul l'expediteur peut supprimer son message. */
-    public void deleteMessage(long userId, long messageId) throws SQLException {
-        ConversationMemberRepository.requireId(userId);
+    public record Deletion(long conversationId, java.util.Set<Long> recipients) {}
+
+    public Deletion deleteMessage(long actor, long messageId, Long expectedChat, boolean everyone) throws SQLException {
+        ConversationMemberRepository.requireId(actor);
         ConversationMemberRepository.requireId(messageId);
-        try (Connection connection = connections.open();
-             PreparedStatement statement = connection.prepareStatement(
-                     "DELETE FROM messages WHERE id = ? AND sender_id = ?")) {
-            statement.setLong(1, messageId);
-            statement.setLong(2, userId);
-            if (statement.executeUpdate() == 0) {
-                throw new IllegalArgumentException("You can only delete your own messages.");
+        try (Connection db = connections.open()) {
+            db.setAutoCommit(false);
+            try {
+                long chat;
+                try (var s = db.prepareStatement("SELECT conversation_id,sender_id FROM messages WHERE id=? FOR UPDATE")) {
+                    s.setLong(1, messageId);
+                    try (var rs = s.executeQuery()) {
+                        if (!rs.next() || everyone && rs.getLong(2) != actor)
+                            throw new IllegalArgumentException("Message unavailable or permission denied.");
+                        chat = rs.getLong(1);
+                    }
+                }
+                if (expectedChat != null && expectedChat != chat)
+                    throw new IllegalArgumentException("Message does not belong to this conversation.");
+                var recipients = new java.util.HashSet<Long>();
+                try (var s = db.prepareStatement("SELECT user_id FROM conversation_members WHERE conversation_id=? FOR UPDATE")) {
+                    s.setLong(1, chat);
+                    try (var rs = s.executeQuery()) { while (rs.next()) recipients.add(rs.getLong(1)); }
+                }
+                if (!recipients.contains(actor)) throw new IllegalArgumentException("You are not a member.");
+                if (everyone) {
+                    for (String sql : java.util.List.of(
+                            "INSERT INTO deleted_messages(message_id) VALUES (?) ON DUPLICATE KEY UPDATE message_id=message_id",
+                            "UPDATE messages SET content=NULL WHERE id=?",
+                            "DELETE FROM attachments WHERE message_id=?")) {
+                        try (var s = db.prepareStatement(sql)) {
+                            s.setLong(1, messageId);
+                            s.executeUpdate();
+                        }
+                    }
+                } else {
+                    try (var s = db.prepareStatement("""
+                            INSERT INTO hidden_messages(user_id,message_id) VALUES (?,?)
+                            ON DUPLICATE KEY UPDATE message_id=message_id
+                            """)) {
+                        s.setLong(1, actor);
+                        s.setLong(2, messageId);
+                        s.executeUpdate();
+                    }
+                }
+                db.commit();
+                return new Deletion(chat, everyone ? recipients : java.util.Set.of(actor));
+            } catch (SQLException | RuntimeException error) {
+                db.rollback();
+                throw error;
             }
         }
     }

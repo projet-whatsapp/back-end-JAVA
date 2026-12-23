@@ -2,7 +2,7 @@
 @import url("tokens.css");
 
 /* ==========================================================================
-   WHATSAPP DESKTOP — APPLICATION STYLES ("Obsidian & Emerald")
+   WHATSAPP DESKTOP — APPLICATION STYLES — Glacier Blue
    1. Base & typography       5. Authentication        9. Composer & media
    2. Shared controls         6. Welcome               10. Feedback banners
    3. App shell & sidebar     7. Chat layout           11. Profile
@@ -15,7 +15,7 @@
    ================================= */
 
 .root {
-    -fx-font-family: "Segoe UI", "System", sans-serif;
+    -fx-font-family: "Segoe UI";
     -fx-background-color: -color-bg;
     -fx-text-fill: -color-text;
 }
@@ -26,7 +26,7 @@
 
 .screen-title {
     -fx-text-fill: -color-heading;
-    -fx-font-size: 22px;
+    -fx-font-size: 24px;
     -fx-font-weight: bold;
 }
 
@@ -55,7 +55,7 @@
     -fx-border-radius: 6px;
     -fx-padding: 6 10 6 10;
     -fx-font-size: 12px;
-    -fx-effect: dropshadow(gaussian, -p-black-55, 12, 0.2, 0, 4);
+    -fx-effect: dropshadow(gaussian, -shadow-card, 12, 0.2, 0, 4);
 }
 
 /* =================================
@@ -125,7 +125,7 @@
     -fx-border-radius: 8px;
     -fx-background-radius: 8px;
     -fx-padding: 4;
-    -fx-effect: dropshadow(gaussian, -p-black-55, 14, 0.2, 0, 4);
+    -fx-effect: dropshadow(gaussian, -shadow-card, 14, 0.2, 0, 4);
 }
 
 .combo-box-popup .list-cell {
@@ -231,7 +231,7 @@
     -fx-border-radius: 10px;
     -fx-border-width: 1px;
     -fx-padding: 6px;
-    -fx-effect: dropshadow(gaussian, -p-black-55, 16, 0.2, 0, 6);
+    -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.2, 0, 6);
 }
 
 .context-menu .menu-item {
@@ -297,7 +297,6 @@
     -fx-min-height: 44px;
     -fx-max-width: 44px;
     -fx-max-height: 44px;
-    -fx-margin: 0 0 10 0;
     -fx-background-color: -color-primary-soft;
     -fx-border-color: -color-primary-border;
     -fx-border-radius: 10px;
@@ -349,7 +348,8 @@
 }
 
 .nav-button.active {
-    -fx-background-color: -nav-bg-active;
+    -fx-background-color: linear-gradient(to bottom right, -selection-start, -selection-end);
+    -fx-effect: dropshadow(gaussian, -color-focus-glow, 10, 0, 0, 2);
     -fx-border-color: -color-primary-border;
 }
 
@@ -426,7 +426,6 @@
 .sidebar-divider {
     -fx-pref-height: 1px;
     -fx-max-width: 36px;
-    -fx-margin: 4 0 4 0;
 }
 
 /* =================================
@@ -524,7 +523,7 @@
 }
 
 .button-ghost:hover {
-    -fx-background-color: -p-white-04;
+    -fx-background-color: -p-overlay-04;
     -fx-text-fill: -color-heading;
 }
 
@@ -555,7 +554,7 @@
 }
 
 .icon-button:hover {
-    -fx-background-color: -p-white-08;
+    -fx-background-color: -p-overlay-08;
 }
 
 .icon-button:hover .ikonli-font-icon {
@@ -611,12 +610,12 @@
     -fx-background-radius: 18px;
     -fx-border-color: -color-border-subtle;
     -fx-border-radius: 18px;
-    -fx-pref-width: 420px;
-    -fx-max-width: 420px;
+    -fx-pref-width: 440px;
+    -fx-max-width: 440px;
 }
 
 .auth-header {
-    -fx-margin: 0 0 4 0;
+    -fx-padding: 0 0 4 0;
 }
 
 .auth-logo {
@@ -631,7 +630,6 @@
     -fx-border-color: -color-primary-border;
     -fx-border-radius: 14px;
     -fx-border-width: 1px;
-    -fx-margin: 0 0 6 0;
     -fx-alignment: CENTER;
 }
 
@@ -641,7 +639,7 @@
 
 .auth-title {
     -fx-text-fill: -color-heading;
-    -fx-font-size: 22px;
+    -fx-font-size: 24px;
     -fx-font-weight: bold;
 }
 
@@ -681,12 +679,11 @@
 }
 
 .auth-divider {
-    -fx-margin: 2 0 2 0;
 }
 
 .auth-dev-section {
     -fx-padding: 10 12 10 12;
-    -fx-background-color: -p-white-04;
+    -fx-background-color: -p-overlay-04;
     -fx-background-radius: 8px;
     -fx-border-color: -color-border-subtle;
     -fx-border-radius: 8px;
@@ -860,18 +857,7 @@
     -fx-background-color: -color-bg;
 }
 
-.connection-bar {
-    -fx-padding: 14 20 12 20;
-    -fx-spacing: 10px;
-    -fx-background-color: -color-surface;
-    -fx-border-color: transparent transparent -color-border-subtle transparent;
-    -fx-border-width: 0 0 1 0;
-}
 
-.connection-header-row {
-    -fx-alignment: CENTER_LEFT;
-    -fx-spacing: 12px;
-}
 
 .status-pill {
     -fx-alignment: CENTER_LEFT;
@@ -962,9 +948,6 @@
     -fx-font-size: 12px;
 }
 
-.conversation-panel .combo-box {
-    -fx-font-size: 12px;
-}
 
 .message-panel {
     -fx-padding: 0;
@@ -972,8 +955,9 @@
 }
 
 .chat-header {
-    -fx-padding: 14 22 12 22;
-    -fx-spacing: 2px;
+    -fx-background-color: -color-surface;
+    -fx-padding: 14 20;
+    -fx-spacing: 10px;
     -fx-alignment: CENTER_LEFT;
     -fx-border-color: transparent transparent -color-border-subtle transparent;
     -fx-border-width: 0 0 1 0;
@@ -985,7 +969,7 @@
 }
 
 .message-workspace {
-    -fx-background-color: -color-bg;
+    -fx-background-color: -ice;
 }
 
 /* =================================
@@ -1000,30 +984,27 @@
 .conversation-cell {
     -fx-alignment: CENTER_LEFT;
     -fx-spacing: 11px;
-    -fx-padding: 8 10 8 10;
-    -fx-background-radius: 10px;
+    -fx-padding: 11 10;
+    -fx-background-radius: 14px;
     -fx-border-radius: 10px;
     -fx-border-color: transparent;
     -fx-border-width: 1px;
 }
 
 .conversation-list .list-cell:hover .conversation-cell {
-    -fx-background-color: -p-white-04;
+    -fx-background-color: -p-overlay-04;
 }
 
 .conversation-list .list-cell:selected .conversation-cell {
-    -fx-background-color: -color-primary-soft;
+    -fx-background-color: linear-gradient(to right, -selection-start, -selection-end);
     -fx-border-color: -color-primary-border;
+    -fx-effect: dropshadow(gaussian, -color-focus-glow, 9, 0, 0, 2);
 }
 
 .conversation-body {
     -fx-spacing: 3px;
 }
 
-.conversation-top-row {
-    -fx-alignment: CENTER_LEFT;
-    -fx-spacing: 8px;
-}
 
 .conversation-name {
     -fx-text-fill: -color-heading;
@@ -1054,22 +1035,12 @@
 }
 
 .message-list .list-cell {
-    -fx-padding: 3 14 3 14;
-}
-
-.message-row {
-    -fx-alignment: CENTER_LEFT;
-    -fx-padding: 2 0 2 0;
-}
-
-.message-row.own-row {
-    -fx-alignment: CENTER_RIGHT;
+    -fx-padding: 4 20;
 }
 
 .message-bubble {
     -fx-padding: 9 13 8 13;
     -fx-spacing: 4px;
-    -fx-max-width: 560px;
 }
 
 .own-message {
@@ -1085,10 +1056,6 @@
     -fx-border-width: 1px;
 }
 
-.message-meta-row {
-    -fx-alignment: CENTER_LEFT;
-    -fx-spacing: 6px;
-}
 
 .message-author {
     -fx-text-fill: -color-text-secondary;
@@ -1100,36 +1067,7 @@
     -fx-text-fill: -bubble-own-meta;
 }
 
-.message-status-read {
-    -fx-icon-color: -bubble-own-meta;
-    -fx-icon-size: 13px;
-}
 
-.message-content {
-    -fx-text-fill: -color-text;
-    -fx-font-size: 14px;
-}
-
-.message-text-area,
-.message-text-area .content,
-.message-text-area .scroll-pane,
-.message-text-area .viewport {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-padding: 0;
-}
-
-.message-text-area {
-    -fx-text-fill: -color-heading;
-    -fx-font-size: 14px;
-    -fx-focus-color: transparent;
-    -fx-faint-focus-color: transparent;
-    -fx-effect: none;
-}
-
-.own-message .message-text-area {
-    -fx-text-fill: -bubble-own-text;
-}
 
 .scroll-bottom-button {
     -fx-background-color: -color-panel;
@@ -1141,7 +1079,7 @@
     -fx-padding: 7 14 7 14;
     -fx-font-size: 12px;
     -fx-font-weight: bold;
-    -fx-effect: dropshadow(gaussian, -p-black-55, 10, 0.2, 0, 3);
+    -fx-effect: dropshadow(gaussian, -shadow-card, 10, 0.2, 0, 3);
 }
 
 .scroll-bottom-button:hover {
@@ -1153,12 +1091,14 @@
    ================================= */
 
 .composer-bar {
-    -fx-padding: 12 20 14 20;
-    -fx-spacing: 10px;
-    -fx-alignment: BOTTOM_RIGHT;
+    -fx-padding: 8;
+    -fx-spacing: 8;
+    -fx-alignment: CENTER;
+    -fx-background-radius: 20;
+    -fx-border-radius: 20;
     -fx-background-color: -color-surface;
-    -fx-border-color: -color-border-subtle transparent transparent transparent;
-    -fx-border-width: 1 0 0 0;
+    -fx-border-color: -color-border;
+    -fx-effect: dropshadow(gaussian, -shadow-raised, 16, 0, 0, 4);
 }
 
 .composer-bar .text-area {
@@ -1335,7 +1275,7 @@
 }
 
 .video-play-button {
-    -fx-background-color: -p-black-55;
+    -fx-background-color: -shadow-card;
     -fx-text-fill: -color-heading;
     -fx-font-size: 20px;
     -fx-background-radius: 999px;
@@ -1428,7 +1368,7 @@
 }
 
 .banner-dismiss-button:hover {
-    -fx-background-color: -p-white-08;
+    -fx-background-color: -p-overlay-08;
 }
 
 .banner-dismiss-button:hover .ikonli-font-icon {
@@ -1462,7 +1402,6 @@
 }
 
 .profile-avatar {
-    -fx-margin: 0 0 6 0;
 }
 
 .profile-avatar .ikonli-font-icon {
@@ -1527,7 +1466,6 @@
     -fx-background-radius: 999px;
     -fx-border-radius: 999px;
     -fx-alignment: CENTER;
-    -fx-margin: 0 0 6 0;
 }
 
 .empty-state-icon .ikonli-font-icon {
@@ -1599,7 +1537,7 @@
 }
 
 .calls-lobby-body {
-    -fx-max-width: 640px;
+    -fx-max-width: 1000px;
     -fx-alignment: TOP_LEFT;
 }
 
@@ -1619,7 +1557,7 @@
 }
 
 .call-contact-list .list-cell:hover .conversation-cell {
-    -fx-background-color: -p-white-04;
+    -fx-background-color: -p-overlay-04;
 }
 
 .call-contact-list .list-cell:selected .conversation-cell {
@@ -1653,12 +1591,12 @@
 
 .call-stage {
     -fx-background-color:
-            radial-gradient(center 50% 38%, radius 55%, rgba(16, 185, 129, 0.10), transparent),
-            linear-gradient(to bottom, -p-obsidian-900, -p-obsidian-950);
+            radial-gradient(center 50% 38%, radius 55%, -wash, transparent),
+            linear-gradient(to bottom, -p-surface-900, -p-surface-950);
 }
 
 .call-video-pane {
-    -fx-background-color: -p-obsidian-950;
+    -fx-background-color: -p-surface-950;
 }
 
 .call-identity {
@@ -1699,7 +1637,7 @@
     -fx-min-height: 132px;
     -fx-max-width: 132px;
     -fx-max-height: 132px;
-    -fx-background-color: rgba(16, 185, 129, 0.28);
+    -fx-background-color: -color-focus-glow;
     -fx-background-radius: 999px;
     -fx-opacity: 0;
 }
@@ -1766,10 +1704,11 @@
     -fx-background-color: -button-primary-bg-pressed;
 }
 
+/* SliderSkin extends both ends by the first fill's horizontal radius. */
 .voice-slider .track {
     -fx-background-color: -color-border;
     -fx-background-insets: 0;
-    -fx-background-radius: 999px;
+    -fx-background-radius: 2px;
     -fx-padding: 2px;
 }
 
@@ -1834,9 +1773,9 @@
 
 .call-video-header {
     -fx-padding: 10 16 10 16;
-    -fx-background-color: rgba(11, 15, 20, 0.62);
+    -fx-background-color: -color-surface;
     -fx-background-radius: 14px;
-    -fx-border-color: -p-white-08;
+    -fx-border-color: -p-overlay-08;
     -fx-border-radius: 14px;
 }
 
@@ -1857,7 +1796,7 @@
     -fx-border-color: -color-border-strong;
     -fx-border-radius: 14px;
     -fx-border-width: 1px;
-    -fx-effect: dropshadow(gaussian, -p-black-55, 16, 0.2, 0, 4);
+    -fx-effect: dropshadow(gaussian, -shadow-card, 16, 0.2, 0, 4);
 }
 
 .call-pip-off {
@@ -1893,11 +1832,11 @@
 
 .call-controls {
     -fx-padding: 10 16 10 16;
-    -fx-background-color: rgba(21, 29, 39, 0.88);
+    -fx-background-color: -color-surface;
     -fx-background-radius: 999px;
     -fx-border-color: -color-border-subtle;
     -fx-border-radius: 999px;
-    -fx-effect: dropshadow(gaussian, -p-black-40, 18, 0.2, 0, 4);
+    -fx-effect: dropshadow(gaussian, -shadow-raised, 18, 0.2, 0, 4);
 }
 
 .call-control-caption {
@@ -1972,13 +1911,13 @@
     -fx-min-height: 64px;
     -fx-pref-height: 64px;
     -fx-max-height: 64px;
-    -fx-background-color: -p-rose-400;
+    -fx-background-color: -decline;
     -fx-border-color: transparent;
 }
 
 .call-end-button .ikonli-font-icon,
 .call-reject-button .ikonli-font-icon {
-    -fx-icon-color: -p-obsidian-950;
+    -fx-icon-color: -color-on-primary;
     -fx-icon-size: 26px;
 }
 
@@ -1989,7 +1928,7 @@
 
 .call-end-button:pressed,
 .call-reject-button:pressed {
-    -fx-background-color: -p-rose-400;
+    -fx-background-color: -decline;
     -fx-opacity: 0.85;
 }
 
@@ -2005,21 +1944,21 @@
     -fx-min-height: 64px;
     -fx-pref-height: 64px;
     -fx-max-height: 64px;
-    -fx-background-color: -p-emerald-500;
+    -fx-background-color: -p-brand-500;
     -fx-border-color: transparent;
 }
 
 .call-accept-button .ikonli-font-icon {
-    -fx-icon-color: -p-obsidian-950;
+    -fx-icon-color: -color-on-primary;
     -fx-icon-size: 26px;
 }
 
 .call-accept-button:hover {
-    -fx-background-color: -p-emerald-400;
+    -fx-background-color: -p-brand-400;
 }
 
 .call-accept-button:pressed {
-    -fx-background-color: -p-emerald-500;
+    -fx-background-color: -p-brand-500;
     -fx-opacity: 0.85;
 }
 
@@ -2059,3 +1998,200 @@
     -fx-icon-color: -color-accent;
 }
 
+
+/* Shared elevation, focus and panel treatments */
+.root { -fx-font-size: 13px; -fx-accent: -color-primary; -fx-focus-color: -color-focus-ring; -fx-faint-focus-color: -color-focus-glow; }
+.button:focused, .menu-button:focused { -fx-border-color: -color-focus-ring; }
+.button:disabled, .menu-button:disabled { -fx-effect: none; }
+.button-primary, .primary-button, .button-secondary, .icon-button, .send-icon-button,
+.text-field, .password-field, .text-area, .combo-box { -fx-background-radius: 12; -fx-border-radius: 12; }
+.check-box, .titled-pane { -fx-text-fill: -color-text-secondary; }
+.check-box .box, .titled-pane > .title, .titled-pane > .content {
+    -fx-background-color: -color-input; -fx-background-radius: 10; -fx-border-color: transparent; -fx-padding: 8;
+}
+.check-box:selected .mark, .titled-pane .arrow { -fx-background-color: -color-primary; }
+.dialog-pane, .dialog-pane > .button-bar > .container { -fx-background-color: -color-surface; }
+.dialog-pane .button { -fx-background-color: -color-primary-soft; -fx-text-fill: -color-accent; -fx-background-radius: 10; }
+.sidebar { -fx-background-color: -ice; -fx-padding: 20 12; -fx-spacing: 12; }
+.sidebar-brand, .brand-tile, .auth-logo, #newChat {
+    -fx-background-color: linear-gradient(to bottom right, -brand, -color-primary);
+    -fx-border-color: transparent; -fx-background-radius: 14;
+    -fx-effect: dropshadow(gaussian, -color-focus-glow, 12, 0, 0, 4);
+}
+#newChat:hover { -fx-background-color: -color-primary; }
+.sidebar-brand .ikonli-font-icon, .brand-tile .ikonli-font-icon, .auth-logo .ikonli-font-icon,
+#newChat .ikonli-font-icon { -fx-icon-color: -color-on-primary; }
+.auth-screen, .auth-screen > .viewport, .screen-scroll > .viewport {
+    -fx-background-color: linear-gradient(to bottom right, -wash, -ice);
+}
+.auth-screen { -fx-padding: 0; }
+.auth-card, .profile-card, .empty-state-card, .welcome-primary-panel, .modal-card, .calls-lobby-body, .recent-calls {
+    -fx-background-color: -color-surface; -fx-background-radius: 22; -fx-border-radius: 22;
+    -fx-effect: dropshadow(gaussian, -shadow-card, 26, 0, 0, 8);
+}
+.modal-card { -fx-padding: 24; }
+.shade { -fx-background-color: -shade; }
+.intro { -fx-padding: 24; }
+.intro-title { -fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: -color-heading; }
+.orbit, .orbit-inner {
+    -fx-background-color: -selection-start; -fx-background-radius: 999;
+    -fx-border-radius: 999; -fx-border-color: -color-primary-border;
+}
+.orbit-inner { -fx-background-color: -selection-end; }
+.brand-tile { -fx-background-radius: 28; -fx-rotate: -9; }
+.satellite { -fx-max-width: 48; -fx-max-height: 48; -fx-background-color: -color-surface;
+    -fx-background-radius: 18; -fx-effect: dropshadow(gaussian, -shadow-raised, 12, 0, 0, 4); }
+.satellite .ikonli-font-icon { -fx-icon-color: -brand; -fx-icon-size: 24px; }
+.profile-avatar, .avatar-lg, .avatar-xl { -fx-effect: dropshadow(gaussian, -color-focus-glow, 16, 0, 0, 3); }
+.avatar-sm { -fx-min-width: 28; -fx-min-height: 28; -fx-max-width: 28; -fx-max-height: 28; }
+.avatar-md { -fx-min-width: 44; -fx-min-height: 44; -fx-max-width: 44; -fx-max-height: 44; }
+.avatar { -fx-background-color: linear-gradient(to bottom right, -selection-end, -selection-start); }
+.welcome-hero { -fx-background-color: linear-gradient(to right, -selection-start, -selection-end);
+    -fx-background-radius: 22; -fx-padding: 24; }
+.welcome-action-card { -fx-background-radius: 16; -fx-border-radius: 16; }
+.details { -fx-background-color: -color-surface; -fx-padding: 16;
+    -fx-border-color: transparent transparent transparent -color-border; }
+.conversation-panel { -fx-padding: 18 14; -fx-spacing: 16; }
+#search { -fx-padding: 10 34; -fx-background-radius: 14; -fx-border-radius: 14; }
+.conversation-panel .ikonli-font-icon, .bubble-menu .ikonli-font-icon { -fx-icon-color: -nav-icon; }
+.conversation-cell { -fx-border-radius: 14; }
+.conversation-list, .conversation-list:focused, .conversation-list .list-cell:empty {
+    -fx-background-color: transparent; -fx-padding: 0; -fx-border-color: transparent;
+}
+#contactSelector .list-cell:filled:hover, #contactSelector .list-cell:selected { -fx-background-color: -color-primary-soft; -fx-background-radius: 12; }
+#contactSelector .list-cell { -fx-text-fill: -color-text; }
+.message-panel, .message-workspace, .composer-wrap { -fx-background-color: -ice; }
+.find-bar { -fx-padding: 8 20; }
+#peerAvatar, #conversationTitle { -fx-cursor: hand; }
+.bubble-body { -fx-font-size: 14px; -fx-text-fill: -bubble-received-text; }
+.own-message .bubble-body { -fx-text-fill: -bubble-own-text; }
+.message-bubble .message-author { -fx-font-weight: normal; }
+.message-bubble .read { -fx-text-fill: -color-accent; -fx-font-weight: bold; -fx-font-size: 11px; }
+.message-list .list-cell:selected .message-bubble { -fx-border-color: -color-focus-ring; -fx-border-radius: 14; }
+.date-break { -fx-background-color: -color-surface; -fx-padding: 4 12; -fx-background-radius: 20;
+    -fx-text-fill: -color-text-secondary; -fx-font-size: 11px; -fx-translate-y: -4; }
+.bubble-menu { -fx-background-color: -color-surface; -fx-padding: 0; -fx-background-radius: 12; }
+.bubble-menu .arrow-button { -fx-padding: 0; }
+.bubble-menu .arrow { -fx-padding: 0; }
+.bubble-menu .ikonli-font-icon { -fx-icon-size: 18px; }
+.composer-wrap { -fx-padding: 12 20 20 20; }
+.composer-bar .text-area, .composer-bar .text-area .content, .composer-bar .text-area .viewport {
+    -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 3;
+}
+.composer-bar .text-area:focused { -fx-border-color: -color-primary-border; -fx-effect: none; }
+.composer-bar .attach-button, .composer-bar .voice-button { -fx-background-radius: 14; -fx-border-radius: 14; }
+.voice-button { -fx-background-color: -color-primary-soft; }
+.calls-lobby-body, .recent-calls { -fx-padding: 20; }
+.call-controls { -fx-border-color: -color-border; }
+.call-pip { -fx-border-color: -color-primary-border; }
+.call-type-label { -fx-text-fill: -color-accent; -fx-font-size: 13px; }
+.call-avatar-stack { -fx-padding: 8 0 16 0; }
+.call-video-header { -fx-effect: dropshadow(gaussian, -shadow-raised, 12, 0, 0, 3); }
+
+.media-card { -fx-background-color: -color-surface; -fx-background-radius: 12; -fx-padding: 10; }
+.video-tile { -fx-background-color: -color-primary; -fx-background-radius: 12; -fx-cursor: hand; }
+.video-tile .label { -fx-text-fill: -color-on-primary; }
+.video-play { -fx-font-size: 30px; }
+.media-image { -fx-cursor: hand; }
+.welcome-primary-panel .button-primary .ikonli-font-icon { -fx-icon-color: -color-on-primary; }
+#contactSelector .list-cell { -fx-padding: 6 10; -fx-graphic-text-gap: 10; }
+
+.emoji-choice { -fx-background-color: -color-surface; -fx-font-family: "Segoe UI Emoji";
+    -fx-font-size: 20px; -fx-min-width: 42; -fx-min-height: 42; -fx-padding: 4; -fx-background-radius: 10; }
+.emoji-choice:hover, .emoji-choice:focused { -fx-background-color: -color-primary-soft; }
+.own-message .voice-slider .track { -fx-background-color: -color-primary-border; }
+.dark .own-message .read { -fx-text-fill: -bubble-own-meta; }
+
+/* Glacier workspace controls */
+.chat-screen .message-list .list-cell { -fx-padding: 3 12; }
+.chat-screen .message-bubble { -fx-padding: 7 12 5 12; -fx-spacing: 2; }
+.chat-screen .photo-bubble { -fx-padding: 4 4 3 4; }
+.chat-screen .photo-bubble .message-author { -fx-padding: 0 4; }
+.chat-screen .message-author, .chat-screen .conversation-meta { -fx-font-size: 12; }
+.chat-screen .message-tools, .chat-screen .media-action {
+    -fx-background-color: -color-surface; -fx-background-radius: 16; -fx-padding: 2;
+    -fx-effect: dropshadow(gaussian, rgba(20,75,135,0.12), 8, 0, 0, 2);
+}
+.chat-screen .media-action { -fx-min-width: 28; -fx-min-height: 28; -fx-effect: null; }
+.chat-screen .media-action:hover, .chat-screen .media-action:focused { -fx-background-color: -color-primary-soft; }
+.chat-screen .media-action .ikonli-font-icon { -fx-icon-color: -color-accent; -fx-icon-size: 16px; }
+.chat-screen .sender-title { -fx-text-fill: -color-accent; -fx-font-weight: bold; }
+.chat-screen .voice-slider .thumb { -fx-background-radius: 6; }
+.chat-screen .find-bar { -fx-padding: 6 12; }
+
+.chat-screen .filter-chip, .meeting-chat .filter-chip {
+    -fx-font-size: 12px; -fx-background-color: -color-primary-soft; -fx-text-fill: -color-text-secondary;
+    -fx-background-radius: 16; -fx-padding: 6 8; -fx-cursor: hand;
+}
+.chat-screen .filter-chip:selected, .chat-screen .count-badge {
+    -fx-background-color: -color-accent; -fx-text-fill: white; -fx-background-radius: 16;
+}
+.chat-screen .count-badge { -fx-padding: 1 6; -fx-font-size: 12; }
+.chat-screen .composer-bar:editing { -fx-border-color: -color-primary-border; -fx-effect: dropshadow(gaussian, -color-focus-glow, 16, 0, 0, 3); }
+.chat-screen .info-scroll, .chat-screen .info-scroll .viewport { -fx-background-color: transparent; -fx-padding: 0; }
+.chat-screen .info-content { -fx-padding: 10 8 14 4; }
+.chat-screen .info-note, .chat-screen .conversation-preview, .chat-screen .chat-header-subtitle {
+    -fx-font-size: 13; -fx-text-fill: -color-text-secondary;
+}
+.chat-screen .shared-link { -fx-background-color: transparent; -fx-text-fill: -color-text; -fx-padding: 5 3; -fx-cursor: hand; }
+.chat-screen .thumb-tile { -fx-min-width: 66; -fx-min-height: 62; -fx-max-width: 66; -fx-max-height: 62; -fx-padding: 1; -fx-background-color: -color-primary-soft; }
+.chat-screen .shared-link:hover, .chat-screen .shared-link:focused { -fx-background-color: -color-primary-soft; }
+.avatar.pastel-0 { -fx-background-color: #e2efff; }
+.avatar.pastel-1 { -fx-background-color: #eae4ff; }
+.avatar.pastel-2 { -fx-background-color: #d8f6f1; }
+.avatar.pastel-3 { -fx-background-color: #ffe8e0; }
+.avatar.pastel-4 { -fx-background-color: #ffe6f3; }
+.avatar.pastel-5 { -fx-background-color: #def4ff; }
+.avatar.pastel-0 .avatar-initials, .avatar.pastel-1 .avatar-initials, .avatar.pastel-2 .avatar-initials,
+.avatar.pastel-3 .avatar-initials, .avatar.pastel-4 .avatar-initials, .avatar.pastel-5 .avatar-initials { -fx-text-fill: #254e87; }
+
+.groups-screen { -fx-background-color: -color-bg; }
+.groups-page { -fx-padding: 28; }
+.groups-screen .group-scroll, .groups-screen .group-scroll .viewport, .groups-screen .group-photo {
+    -fx-background-color: transparent; -fx-padding: 0;
+}
+.group-grid { -fx-padding: 10; }
+.group-card {
+    -fx-padding: 18; -fx-background-color: -color-surface; -fx-background-radius: 20;
+    -fx-border-radius: 20; -fx-border-color: -color-border;
+    -fx-effect: dropshadow(gaussian, rgba(35,65,120,.07), 10, 0, 0, 3);
+}
+.group-card:hover { -fx-border-color: -color-primary-border; -fx-effect: dropshadow(gaussian, -color-focus-glow, 14, 0, 0, 3); }
+.group-card .group-note { -fx-text-fill: -color-text-secondary; -fx-font-size: 13px; }
+.groups-screen .form-error { -fx-text-fill: #c23d54; }
+.groups-screen .group-photo { -fx-cursor: hand; }
+
+.meeting-head, .meeting-chat { -fx-padding: 12 14; -fx-background-color: -color-surface; }
+.meeting-chat .message-list .list-cell { -fx-padding: 4; }
+.meeting-chat .sender-title { -fx-font-weight: bold; -fx-text-fill: -color-accent; }
+
+.chat-screen .message-bubble .deleted-note { -fx-font-size: 13; -fx-font-style: italic; -fx-text-fill: -color-text-secondary; }
+
+.chat-screen .avatar-sm, .groups-screen .avatar-sm, .meeting-chat .avatar-sm {
+    -fx-background-radius: 20; -fx-border-radius: 20; -fx-pref-width: 28; -fx-pref-height: 28;
+}
+.chat-screen .avatar-sm .avatar-initials, .groups-screen .avatar-sm .avatar-initials { -fx-font-size: 11px; }
+.chat-screen .filter-chip:hover, .chat-screen .filter-chip:focused { -fx-effect: dropshadow(gaussian, -color-focus-glow, 10, 0, 0, 2); }
+.chat-screen .voice-slider:disabled { -fx-opacity: .85; }
+.chat-screen .voice-slider .track { -fx-background-color: -color-primary-border; }
+
+.meeting-chat .tab-pane .tab-header-background, .meeting-chat .scroll-pane,
+.meeting-chat .scroll-pane .viewport { -fx-background-color: transparent; }
+.meeting-chat .tab-pane .tab-header-area { -fx-padding: 4 0 10 0; }
+.meeting-chat .tab-pane .tab { -fx-background-color: transparent; -fx-background-radius: 14; -fx-padding: 6 12; }
+.meeting-chat .tab-pane .tab:selected { -fx-background-color: -color-primary-soft; }
+.meeting-chat .tab-label { -fx-text-fill: -color-text-secondary; -fx-font-weight: bold; }
+.meeting-chat .tab:selected .tab-label { -fx-text-fill: -color-accent; }
+.meeting-chat { -fx-border-color: -color-border; -fx-border-width: 1 1 0 0; }
+.meeting-head { -fx-border-color: -color-border; -fx-border-width: 0 0 1 0; }
+.groups-screen .check-box:disabled { -fx-opacity: .84; }
+.groups-screen .shade { -fx-padding: 12; }
+.groups-screen .group-card .icon-button { -fx-min-width: 30; -fx-pref-width: 30; -fx-padding: 3; }
+.groups-screen .group-card .icon-button .ikonli-font-icon { -fx-icon-size: 18px; }
+.groups-screen .button-primary .ikonli-font-icon { -fx-icon-color: white; }
+
+.chat-screen .chat-header { -fx-spacing: 6; -fx-padding: 12 16; }
+.chat-screen #peerAvatar, .chat-screen #conversationTitle { -fx-cursor: hand; }
+.chat-screen .find-bar .icon-button { -fx-min-width: 30; -fx-pref-width: 30; -fx-padding: 2; -fx-font-size: 17; }
+.chat-screen .message-bubble .message-author { -fx-text-fill: -color-text-secondary; }
+.dark .chat-screen .own-message .message-author, .dark .chat-screen .own-message .deleted-note { -fx-text-fill: -bubble-own-meta; }

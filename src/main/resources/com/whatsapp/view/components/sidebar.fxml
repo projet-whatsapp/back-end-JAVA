@@ -75,6 +75,10 @@
 
         <Region VBox.vgrow="ALWAYS"/>
 
+        <Button fx:id="settingsButton" onAction="#showSettings" styleClass="nav-button" accessibleText="Settings">
+            <graphic><FontIcon iconLiteral="mdi2c-cog-outline" iconSize="21"/></graphic>
+            <tooltip><Tooltip text="Settings"/></tooltip>
+        </Button>
         <Separator styleClass="sidebar-divider"/>
 
         <Button fx:id="profileButton"

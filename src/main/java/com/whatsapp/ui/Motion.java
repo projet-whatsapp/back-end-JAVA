@@ -18,6 +18,21 @@ public final class Motion {
         return REDUCED_MOTION;
     }
 
+    public static void pressFeedback(Node... controls) {
+        if (REDUCED_MOTION) return;
+        for (Node node : controls) {
+            var scale = new javafx.animation.ScaleTransition(Duration.millis(100), node);
+            scale.setInterpolator(Interpolator.EASE_OUT);
+            node.pressedProperty().addListener((observable, wasPressed, pressed) -> {
+                scale.stop();
+                double size = pressed && !node.isDisabled() ? 0.95 : 1;
+                scale.setToX(size);
+                scale.setToY(size);
+                scale.playFromStart();
+            });
+        }
+    }
+
     public static void fadeIn(Node node) {
         if (REDUCED_MOTION || node == null) {
             return;

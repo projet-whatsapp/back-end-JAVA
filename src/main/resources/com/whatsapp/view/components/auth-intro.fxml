@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.control.Label?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+<VBox xmlns:fx="http://javafx.com/fxml/1" styleClass="intro" spacing="16" alignment="CENTER_LEFT" maxWidth="405" HBox.hgrow="ALWAYS">
+    <Label text="WHATSAPP  /  DESKTOP" styleClass="eyebrow"/>
+    <StackPane styleClass="orbit" maxWidth="245" minHeight="220">
+        <StackPane styleClass="orbit-inner" maxWidth="166" maxHeight="166">
+            <StackPane styleClass="brand-tile" maxWidth="88" maxHeight="88">
+                <FontIcon iconLiteral="mdi2w-whatsapp" iconSize="52"/>
+            </StackPane>
+        </StackPane>
+        <StackPane styleClass="satellite" translateX="81" translateY="-60"><FontIcon iconLiteral="mdi2v-video-outline"/></StackPane>
+        <StackPane styleClass="satellite" translateX="-84" translateY="48"><FontIcon iconLiteral="mdi2m-message-text-outline"/></StackPane>
+    </StackPane>
+    <Label text="Stay close,&#10;wherever you are." styleClass="intro-title" wrapText="true"/>
+    <Label text="Messages, voice notes and video calls, all in one place on your desktop." styleClass="welcome-description" wrapText="true"/>
+</VBox>

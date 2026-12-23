@@ -134,6 +134,12 @@ public class ProfileController implements AutoCloseable {
                 }));
     }
 
+    @FXML private Button cancelButton;
+
+    @FXML private void cancelChanges() {
+        showUser(ChatSession.getInstance().getCurrentUser());
+    }
+
     private void showUser(User user) {
         boolean userExists = user != null;
 
@@ -171,6 +177,7 @@ public class ProfileController implements AutoCloseable {
     private void updateControls() {
         boolean userExists = ChatSession.getInstance().getCurrentUser() != null;
         saveButton.setDisable(!userExists || saving);
+        cancelButton.setDisable(!userExists || saving);
         fullNameField.setDisable(!userExists || saving);
         usernameField.setDisable(!userExists || saving);
         phoneNumberField.setDisable(!userExists || saving);

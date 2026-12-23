@@ -122,6 +122,36 @@ class FxmlSmokeTest {
     }
 
     @Test
+    void sidebarOpensSettingsAndSwitchesScreensOffline() throws Exception {
+        onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/com/whatsapp/view/layout/main-view.fxml"));
+            Parent shell = loader.load();
+            new Scene(shell, 1024, 768);
+            try (MainViewController controller = loader.getController()) {
+                shell.applyCss();
+                shell.layout();
+                ((Button) shell.lookup("#devModeButton")).fire();
+                ((Button) shell.lookup("#settingsButton")).fire();
+                shell.applyCss();
+                shell.layout();
+                assertTrue(shell.lookup("#settingsBox").isVisible());
+                ((Button) shell.lookup("#devToolsToggle")).fire();
+                shell.lookup("#shade").setOpacity(1);
+                shell.lookup(".chat-screen").setOpacity(1);
+                shell.applyCss();
+                shell.layout();
+                saveSnapshot(shell, "settings-1024x768.png");
+                ((Button) shell.lookup("#closeSheet")).fire();
+                ((Button) shell.lookup("#callsButton")).fire();
+                assertNotNull(shell.lookup("#historyFilter"));
+                ((Button) shell.lookup("#messagesButton")).fire();
+                assertNotNull(shell.lookup("#messageInput"));
+            }
+            return null;
+        });
+    }
+
+    @Test
     void profileFeedbackBannerBecomesVisibleWithSemanticErrorClass() throws Exception {
         onFx(() -> {
             ChatSession session = ChatSession.getInstance();
@@ -200,6 +230,7 @@ class FxmlSmokeTest {
 
             FXMLLoader sidebarLoader = new FXMLLoader(getClass().getResource("/com/whatsapp/view/components/sidebar.fxml"));
             Parent sidebar = sidebarLoader.load();
+            ((com.whatsapp.controller.SidebarController) sidebarLoader.getController()).selectSection("messages");
             FXMLLoader messagesLoader = new FXMLLoader(getClass().getResource("/com/whatsapp/view/screens/messages-view.fxml"));
             Parent messages = messagesLoader.load();
 
@@ -223,7 +254,7 @@ class FxmlSmokeTest {
                     message(3, 2, "Amina Benali", "Perfect, thank you.", now.minusMinutes(4), null)
             );
             ((Label) messagesLoader.getNamespace().get("conversationTitle")).setText("Amina Benali");
-            ((Label) messagesLoader.getNamespace().get("connectionLabel")).setText("Connected as @ferdaous");
+            ((Label) messagesLoader.getNamespace().get("connectionLabel")).setText("Online");
             ((javafx.scene.layout.Region) messagesLoader.getNamespace().get("statusDot"))
                     .getStyleClass().setAll("status-dot", "connected");
 
@@ -242,11 +273,315 @@ class FxmlSmokeTest {
             shell.layout();
             saveSnapshot(shell, "chat-shell-850x550.png");
 
+            var controls = messagesLoader.getNamespace();
+            Button info = (Button) controls.get("info");
+            var details = (javafx.scene.layout.VBox) controls.get("details");
+            assertFalse(details.isVisible());
+            assertFalse(((javafx.scene.Node)controls.get("findBar")).isManaged());
+            shell.resize(1366, 768);
+            shell.applyCss();
+            shell.layout();
+            assertTrue(details.isVisible());
+            shell.resize(850, 550);
+            shell.layout();
+            assertFalse(details.isVisible());
+            info.fire();
+            assertTrue(details.isVisible());
+            details.setOpacity(1);
+            for (int[] size : new int[][]{{850,550}, {1024,768}, {1280,720}, {1366,768}, {1440,900}, {1920,1080}}) {
+                shell.resize(size[0], size[1]);
+                shell.applyCss();
+                shell.layout();
+                assertEquals(size[0] >= 1126, conversations.isVisible() && conversations.getParent().isVisible());
+                assertTrue(messageList.getWidth() > 400);
+                assertTrue(((javafx.scene.control.TextArea) controls.get("messageInput")).getWidth() > 140);
+                if (size[0] == 1366) saveSnapshot(shell, "details-1366x768.png");
+            }
+            info.fire();
+            assertFalse(details.isVisible());
+            ((Button) controls.get("find")).fire();
+            ((TextField) controls.get("query")).setText("perfect");
+            ((TextField) controls.get("query")).fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, messageList.getSelectionModel().getSelectedIndex());
+            ((Button) controls.get("newChat")).fire();
+            assertTrue(((javafx.scene.Node) controls.get("contactBox")).isVisible());
+            var shade = (javafx.scene.layout.StackPane) controls.get("shade");
+            shade.setOpacity(1);
+            shell.resize(850, 550);
+            shell.applyCss();
+            shell.layout();
+            saveSnapshot(shell, "new-chat-850x550.png");
+            ((Button) controls.get("closeSheet")).fire();
+            assertFalse(((javafx.scene.Node) controls.get("shade")).isVisible());
+
+            ((javafx.scene.control.CheckBox) controls.get("dark")).fire();
+            assertTrue(shell.getStyleClass().contains("dark"));
+            messageList.getItems().add(message(4, 2, "Amina Benali", "https://example.org/" + "x".repeat(200),
+                    now, null));
+            shell.applyCss();
+            shell.layout();
+            for (var bubble : messageList.lookupAll(".message-bubble")) {
+                assertTrue(bubble.getLayoutBounds().getWidth() <= messageList.getWidth() * .7);
+            }
+            saveSnapshot(shell, "dark-chat-850x550.png");
+            var voice = message(5, 2, "Amina Benali", null, now, null);
+            voice.setMessageType("VOICE");
+            voice.setAttachmentId(100L);
+            voice.setDurationMs(3500L);
+            var second = message(6, 1, "Ferdaous", null, now, com.whatsapp.model.MessageStatus.READ);
+            second.setMessageType("VOICE");
+            second.setAttachmentId(101L);
+            second.setDurationMs(120000L);
+            ((javafx.scene.control.CheckBox) controls.get("dark")).fire();
+            var group = conversations.getItems().get(1);
+            group.setTitle("Design studio");
+            group.setGroup(true);
+            group.setParticipants(java.util.List.of(me, new User("amina", "Amina Benali", "", null)));
+            group.setAdminId(1L);
+            group.setDescription("Project notes and feedback");
+            conversations.getSelectionModel().select(group);
+            assertFalse(details.isVisible());
+            info.fire();
+            messageList.getItems().setAll(voice, second);
+            for (int width : new int[]{850, 1150, 1440, 1920, 1366}) {
+                shell.resize(width, 768);
+                shell.applyCss();
+                shell.layout();
+                int visible = 0;
+                for (var slider : messageList.lookupAll(".voice-slider")) {
+                    if (slider.getLayoutBounds().getWidth() <= 0) continue;
+                    visible++;
+                    var track = slider.lookup(".track");
+                    var bounds = slider.localToScene(slider.getLayoutBounds());
+                    var actual = track.localToScene(track.getLayoutBounds());
+                    assertTrue(actual.getMinX() >= bounds.getMinX() && actual.getMaxX() <= bounds.getMaxX(),
+                            "SliderSkin must keep the track inside the slider at width " + width);
+                }
+                assertEquals(2, visible);
+            }
+            saveSnapshot(shell, "group-voice.png");
+            shell.applyCss();
+            shell.layout();
+            assertNotNull(messageList.lookup(".voice-slider"));
+            assertTrue(messageList.lookup(".voice-player").getLayoutBounds().getWidth() < messageList.getWidth() * .7);
+            conversations.getSelectionModel().selectFirst();
+            assertEquals("Contact info", ((Label) controls.get("detailsTitle")).getText());
+            assertTrue(details.isVisible());
+            assertTrue(messageList.getItems().isEmpty(), "Changing chats clears group media");
             session.setCurrentUser(null);
+            assertTrue(messageList.getItems().isEmpty());
             ((AutoCloseable) sidebarLoader.getController()).close();
             ((AutoCloseable) messagesLoader.getController()).close();
             return null;
         });
+    }
+
+    @Test
+    void imagePreviewResizesAndRedactionRemovesIt() throws Exception {
+        var fixture = Path.of("target", "ui-previews", "test-photo.png");
+        Files.createDirectories(fixture.getParent());
+        var pixels = new BufferedImage(640, 320, BufferedImage.TYPE_INT_RGB);
+        var paint = pixels.createGraphics();
+        paint.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(0x305BB2), 640, 320, new java.awt.Color(0x81D9C8)));
+        paint.fillRect(0,0,640,320);
+        paint.dispose();
+        ImageIO.write(pixels, "png", fixture.toFile());
+        var loader = new FXMLLoader(getClass().getResource("/com/whatsapp/view/screens/messages-view.fxml"));
+        var photo = message(80, 2, "Amina Benali", "A color study", java.time.LocalDateTime.now(), null);
+        var file = new com.whatsapp.model.Attachment();
+        file.setFileType(com.whatsapp.model.FileType.IMAGE);
+        file.setStoredName("abc.png");
+        file.setFileName("sample.png");
+        photo.setAttachment(file);
+        Parent root = onFx(() -> {
+            Parent parent = loader.load();
+            new Scene(parent, 920, 610);
+            return parent;
+        });
+        onFx(() -> {
+            var ctl = loader.getController();
+            var cache = ctl.getClass().getDeclaredField("mediaPreviewCache");
+            cache.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var files = (java.util.Map<String,java.util.concurrent.CompletableFuture<java.io.File>>)cache.get(ctl);
+            files.put("abc.png", java.util.concurrent.CompletableFuture.completedFuture(fixture.toFile()));
+            @SuppressWarnings("unchecked")
+            var messages = (javafx.scene.control.ListView<com.whatsapp.model.Message>) loader.getNamespace().get("messageList");
+            messages.getItems().setAll(photo);
+            root.applyCss();
+            root.layout();
+            return null;
+        });
+        try {
+            var loaded = new java.util.concurrent.CompletableFuture<Void>();
+            onFx(() -> {
+                var view = (javafx.scene.image.ImageView)root.lookup(".media-image");
+                assertNotNull(view);
+                var image = view.getImage();
+                if (image.getProgress() == 1) loaded.complete(null);
+                else image.progressProperty().addListener(o -> { if (image.getProgress() == 1) loaded.complete(null); });
+                return null;
+            });
+            loaded.get(5, TimeUnit.SECONDS);
+            onFx(() -> {
+                for (int width : new int[]{850, 1300, 920}) {
+                    root.resize(width, 610);
+                    root.applyCss();
+                    root.layout();
+                    var image = root.lookup(".media-image");
+                    var bubble = root.lookup(".photo-bubble");
+                    var bounds = image.localToScene(image.getLayoutBounds());
+                    assertEquals(2, bounds.getWidth()/bounds.getHeight(), .01);
+                    assertTrue(bubble.localToScene(bubble.getLayoutBounds()).contains(bounds));
+                }
+                photo.redact();
+                ((javafx.scene.control.ListView<?>)loader.getNamespace().get("messageList")).refresh();
+                root.applyCss();
+                root.layout();
+                assertNull(root.lookup(".media-image"));
+                assertNotNull(root.lookup(".deleted-note"));
+                return null;
+            });
+        } finally {
+            onFx(() -> { ((AutoCloseable)loader.getController()).close(); return null; });
+        }
+    }
+
+    @Test
+    void groupDirectoryAndMeetingLayout() throws Exception {
+        onFx(() -> {
+            User me = new User("ferdaous", "Ferdaous El Amrani", "", null);
+            me.setId(1);
+            User peer = new User("amina", "Amina Benali", "", null);
+            peer.setId(2);
+            ChatSession.getInstance().setCurrentUser(me);
+            var now = java.time.LocalDateTime.now();
+            var groups = java.util.List.of(conversation(18, "Design studio", now), conversation(19, "Study group", now.minusHours(2)));
+            for (var chat : groups) {
+                chat.setGroup(true);
+                chat.setAdminId(1L);
+                chat.setParticipants(java.util.List.of(me, peer));
+                chat.setDescription(chat.getId()==18 ? "Project notes and feedback" : "Weekly revision sessions");
+            }
+            var loader = new FXMLLoader(getClass().getResource("/com/whatsapp/view/screens/groups-view.fxml"));
+            Parent root = loader.load();
+            var controller = loader.getController();
+            new Scene(root, 1040, 700);
+            var data = controller.getClass().getDeclaredField("groups");
+            data.setAccessible(true);
+            data.set(controller, groups);
+            var search = (TextField) loader.getNamespace().get("search");
+            search.setDisable(false);
+            var callsHook = controller.getClass().getDeclaredField("groupCall");
+            callsHook.setAccessible(true);
+            callsHook.set(controller, (java.util.function.BiConsumer<com.whatsapp.model.Conversation, String>)(chat, type) -> fail("Unexpected call"));
+            search.setText("study");
+            root.applyCss();
+            root.layout();
+            assertEquals(1, root.lookupAll(".group-card").size());
+            search.clear();
+            root.applyCss();
+            root.layout();
+            assertEquals(2, root.lookupAll(".group-card").size());
+            saveSnapshot(root, "group-directory.png");
+            var edit = controller.getClass().getDeclaredMethod("edit", com.whatsapp.model.Conversation.class);
+            edit.setAccessible(true);
+            edit.invoke(controller, groups.getFirst());
+            root.resize(850, 550);
+            root.applyCss();
+            root.layout();
+            root.lookup("#overlay").setOpacity(1);
+            saveSnapshot(root, "group-editor.png");
+            ((Button)root.lookup("#cancel")).fire();
+            assertFalse(root.lookup("#overlay").isManaged());
+            ((AutoCloseable)controller).close();
+
+            var calls = new FXMLLoader(getClass().getResource("/com/whatsapp/view/screens/calls-view.fxml"));
+            Parent stage = calls.load();
+            new Scene(stage, 1100, 720);
+            Object call = calls.getController();
+            var begin = call.getClass().getDeclaredMethod("beginCall", long.class, User.class, String.class, boolean.class);
+            begin.setAccessible(true);
+            begin.invoke(call, 2L, peer, "AUDIO", false);
+            var meeting = call.getClass().getDeclaredField("meetingId");
+            meeting.setAccessible(true);
+            meeting.setLong(call, 18);
+            var expanded = call.getClass().getDeclaredField("chatExpanded");
+            expanded.setAccessible(true);
+            expanded.setBoolean(call, true);
+            var enter = call.getClass().getDeclaredMethod("enter", CallState.class);
+            enter.setAccessible(true);
+            enter.invoke(call, CallState.OUTGOING_RINGING);
+            ((Label)calls.getNamespace().get("meetingTitle")).setText("Design studio");
+            @SuppressWarnings("unchecked")
+            var list = (javafx.scene.control.ListView<com.whatsapp.model.Message>)calls.getNamespace().get("meetingMessages");
+            list.getItems().add(message(1, 2, "Amina Benali", "Are we still meeting at 4 PM?", now, null));
+            stage.applyCss();
+            stage.layout();
+            stage.lookup("#callLayer").setOpacity(1);
+            var chat = stage.lookup("#meetingChat");
+            assertTrue(chat.isVisible() && chat.isManaged());
+            assertTrue(chat.localToScene(chat.getLayoutBounds()).getMaxX() <= stage.lookup("#callLayer")
+                    .localToScene(stage.lookup("#callLayer").getLayoutBounds()).getMinX() + 1);
+            saveSnapshot(stage, "meeting.png");
+            stage.resize(774, 550);
+            stage.applyCss();
+            stage.layout();
+            var hangup = stage.lookup("#endCallButton");
+            var bounds = hangup.localToScene(hangup.getLayoutBounds());
+            assertTrue(bounds.getMaxX() <= 774 && bounds.getMaxY() <= 550);
+            assertTrue(bounds.getMinX() > chat.getBoundsInParent().getMaxX());
+            ((Button)stage.lookup("#toggleChat")).fire();
+            assertFalse(chat.isManaged());
+            ((AutoCloseable)call).close();
+            ChatSession.getInstance().setCurrentUser(null);
+            return null;
+        });
+    }
+
+    @Test
+    void voicePlayerLoadsPausesAndSeeks() throws Exception {
+        // Windows Media Foundation can keep a file handle until the JVM exits.
+        var wav = Files.createTempFile(Path.of("target"), "voice-test-", ".wav");
+        wav.toFile().deleteOnExit();
+        var format = new javax.sound.sampled.AudioFormat(16000, 16, 1, true, false);
+        try (var audio = new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(new byte[160000]), format, 80000)) {
+            javax.sound.sampled.AudioSystem.write(audio, javax.sound.sampled.AudioFileFormat.Type.WAVE, wav.toFile());
+        }
+        var ready = new java.util.concurrent.CompletableFuture<Void>();
+        var view = onFx(() -> {
+            var player = new VoiceMessageView(1, 5000, id -> java.util.concurrent.CompletableFuture.completedFuture(wav), ready::completeExceptionally);
+            new Scene(player);
+            ((Button)player.lookup(".voice-play-button")).fire();
+            return player;
+        });
+        try {
+            var field = VoiceMessageView.class.getDeclaredField("player");
+            field.setAccessible(true);
+            var player = onFx(() -> (javafx.scene.media.MediaPlayer)field.get(view));
+            onFx(() -> {
+                if (player.getStatus() == javafx.scene.media.MediaPlayer.Status.PLAYING) ready.complete(null);
+                player.setOnPlaying(() -> ready.complete(null));
+                return null;
+            });
+            ready.get(8, TimeUnit.SECONDS);
+            var sought = new java.util.concurrent.CompletableFuture<Void>();
+            onFx(() -> {
+                player.currentTimeProperty().addListener((o, old, time) -> {
+                    if (time.toMillis() >= 2950 && time.toMillis() < 3600) sought.complete(null);
+                });
+                ((javafx.scene.control.Slider)view.lookup(".voice-slider")).setValue(.6);
+                return null;
+            });
+            sought.get(2, TimeUnit.SECONDS);
+            var paused = new java.util.concurrent.CompletableFuture<Void>();
+            onFx(() -> {
+                player.setOnPaused(() -> paused.complete(null));
+                view.pause();
+                return null;
+            });
+            paused.get(3, TimeUnit.SECONDS);
+        } finally { onFx(() -> { view.dispose(); return null; }); }
     }
 
     private static com.whatsapp.model.Conversation conversation(long id, String title, java.time.LocalDateTime updatedAt) {
@@ -316,7 +651,7 @@ class FxmlSmokeTest {
     private static <T> T onFx(Callable<T> action) throws Exception {
         FutureTask<T> task = new FutureTask<>(action);
         Platform.runLater(task);
-        return task.get(10, TimeUnit.SECONDS);
+        return task.get(30, TimeUnit.SECONDS);
     }
 
     private static void restoreProperty(String key, String value) {

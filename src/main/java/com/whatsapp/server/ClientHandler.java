@@ -50,11 +50,11 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private final UserDAO userDAO;
     private final Path mediaStorageDirectory;
 
-    private final MessageRepository messageRepository = new MessageRepository();
-    private final ConversationRepository conversationRepository = new ConversationRepository();
+    private final MessageRepository messageRepository;
+    private final ConversationRepository conversationRepository;
 
     // --- SCRUM-20: messages vocaux ---
-    private final VoiceRepository voiceRepository = new VoiceRepository();
+    private final VoiceRepository voiceRepository;
     private final VoiceStorageService voiceStorage = new VoiceStorageService();
 
     /**
@@ -143,6 +143,9 @@ public class ClientHandler implements Runnable, AutoCloseable {
         this.socket = socket;
         this.clientManager = clientManager;
         this.repository = repository;
+        messageRepository = new MessageRepository(repository.connections());
+        conversationRepository = new ConversationRepository(repository.connections());
+        voiceRepository = new VoiceRepository(repository.connections());
         this.userDAO = userDAO != null ? userDAO : new UserDAO();
         this.callManager = callManager != null ? callManager : new CallManager();
 
@@ -572,6 +575,15 @@ public class ClientHandler implements Runnable, AutoCloseable {
                 case "LIST_CONVERSATIONS" ->
                         repository.listConversations(requireUser());
 
+                case "SAVE_GROUP", "LEAVE_GROUP" -> {
+                    long actor = requireAuthenticatedActor();
+                    var edit = Protocol.JSON.fromJson(payload, com.whatsapp.model.GroupEdit.class);
+                    var change = new com.whatsapp.repository.GroupRepository(repository)
+                            .save(actor, edit, "LEAVE_GROUP".equals(request.type()));
+                    clientManager.publishEvent("GROUP_CHANGED", Map.of("conversationId", change.id()), change.notifyUsers());
+                    yield change.id();
+                }
+
                 case "OPEN_CONVERSATION" ->
                         repository.openDirectConversation(
                                 requireUser(),
@@ -642,50 +654,18 @@ public class ClientHandler implements Runnable, AutoCloseable {
                     yield Map.of("updated", updated);
                 }
 
-                case "DELETE_MESSAGE" -> {
-                    long deleterId = requireUser();
+                case "DELETE_MESSAGE", "HIDE_MESSAGE" -> {
+                    long actor = requireAuthenticatedActor();
                     long messageId = requiredLong(payload, "messageId");
-
-                    // Voice attachments are deleted with their owning message.
-                    String voicePath =
-                            voiceRepository.findOwnVoicePath(deleterId, messageId);
-
-                    long conversationId = payload.has("conversationId")
-                            ? requiredLong(payload, "conversationId")
-                            : 0;
-
-                    if (conversationId > 0) {
-                        Set<Long> members = repository.memberIds(conversationId);
-
-                        if (!members.contains(deleterId)) {
-                            throw new IllegalArgumentException(
-                                    "You are not a member of this conversation."
-                            );
-                        }
-
-                        messageRepository.deleteMessage(deleterId, messageId);
-
-                        if (voicePath != null) {
-                            voiceStorage.deleteQuietly(voicePath);
-                        }
-
-                        clientManager.publishEvent(
-                                "MESSAGE_DELETED",
-                                Map.of(
-                                        "conversationId", conversationId,
-                                        "messageId", messageId
-                                ),
-                                members
-                        );
-                    } else {
-                        // Keep compatibility with clients that send only messageId.
-                        messageRepository.deleteMessage(deleterId, messageId);
-
-                        if (voicePath != null) {
-                            voiceStorage.deleteQuietly(voicePath);
-                        }
-                    }
-
+                    Long expected = payload.has("conversationId") ? requiredLong(payload, "conversationId") : null;
+                    boolean everyone = request.type().equals("DELETE_MESSAGE");
+                    repository.ensureWorkspace();
+                    String voice = everyone ? voiceRepository.findOwnVoicePath(actor, messageId) : null;
+                    var deletion = messageRepository.deleteMessage(actor, messageId, expected, everyone);
+                    if (voice != null) voiceStorage.deleteQuietly(voice);
+                    clientManager.publishEvent("MESSAGE_DELETED", Map.of(
+                            "messageId", messageId, "conversationId", deletion.conversationId(),
+                            "everyone", everyone), deletion.recipients());
                     yield Map.of("deleted", true);
                 }
 
@@ -718,7 +698,8 @@ public class ClientHandler implements Runnable, AutoCloseable {
                         startCall(
                                 requireUser(),
                                 requiredLong(payload, "receiverId"),
-                                parseCallType(requiredString(payload, "callType"))
+                                parseCallType(requiredString(payload, "callType")),
+                                payload.has("groupId") ? payload.get("groupId").getAsLong() : 0
                         );
 
                 case "ACCEPT_CALL" ->
@@ -798,6 +779,13 @@ public class ClientHandler implements Runnable, AutoCloseable {
                     )
             );
         }
+    }
+
+    private long requireAuthenticatedActor() {
+        long id = requireUser();
+        if (authenticatedUser == null || authenticatedUser.getId() != id)
+            throw new IllegalArgumentException("Sign in to perform this action.");
+        return id;
     }
 
     private User selectUser(long selectedId) throws SQLException {
@@ -1210,8 +1198,14 @@ public class ClientHandler implements Runnable, AutoCloseable {
     private Map<String, Object> startCall(
             long callerId,
             long receiverId,
-            CallRoom.CallType callType
-    ) {
+            CallRoom.CallType callType,
+            long groupId
+    ) throws SQLException {
+        // WebRTC supports a single remote stream. Carry the shared chat context on that call.
+        if (groupId != 0 && repository.listConversations(callerId).stream().noneMatch(chat ->
+                chat.getId() == groupId && chat.isGroup() && chat.getParticipants().stream()
+                        .anyMatch(user -> user.getId() == receiverId)))
+            throw new IllegalArgumentException("Both call participants must belong to the group.");
 
         if (!clientManager.isOnline(receiverId)) {
             throw new IllegalStateException("The user is offline.");
@@ -1234,6 +1228,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
         Map<String, Object> invitation = Map.of(
                 "callId", room.getCallId(),
                 "callerId", callerId,
+                "groupId", groupId,
                 "callType", room.getCallType().name(),
                 "status", room.getStatus().name()
         );

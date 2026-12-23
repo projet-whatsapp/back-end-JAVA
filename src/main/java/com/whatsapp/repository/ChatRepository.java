@@ -28,6 +28,7 @@ public class ChatRepository {
             + "u.profile_picture, u.is_online, u.last_seen, u.created_at";
     private static final String MESSAGE_COLUMNS =
             "m.*, u.full_name AS sender_name, "
+                    + "EXISTS(SELECT 1 FROM deleted_messages d WHERE d.message_id=m.id) AS deleted, "
                     + "a.id AS attachment_id, "
                     + "a.file_name, a.file_path, a.file_type, "
                     + "a.mime_type, a.file_size, a.uploaded_at";
@@ -159,36 +160,97 @@ public class ChatRepository {
         }
     }
 
+    public ConnectionProvider connections() { return connections; }
+
+    private volatile boolean workspaceReady;
+
+    /** Additive, idempotent setup on the server's own connection provider, outside transactions. */
+    public synchronized void ensureWorkspace() throws SQLException {
+        if (workspaceReady) return;
+        try (var source = ChatRepository.class.getResourceAsStream("/db/workspace.sql");
+             var db = connections.open(); var statement = db.createStatement()) {
+            String ddl = new String(Objects.requireNonNull(source).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            for (String command : ddl.split(";")) if (!command.isBlank()) statement.execute(command);
+            workspaceReady = true;
+        } catch (java.io.IOException e) {
+            throw new SQLException("Could not load workspace schema.", e);
+        }
+    }
+
     public List<Conversation> listConversations(long userId) throws SQLException {
         requireId(userId);
-
-        String sql = "SELECT c.id, c.created_at, c.updated_at, "
-                + "(SELECT GROUP_CONCAT(u.full_name ORDER BY u.full_name SEPARATOR ', ') "
-                + "FROM conversation_members cm "
-                + "JOIN users u ON u.id = cm.user_id "
-                + "WHERE cm.conversation_id = c.id AND cm.user_id <> ?) AS title "
-                + "FROM conversations c "
-                + "JOIN conversation_members own ON own.conversation_id = c.id "
-                + "WHERE own.user_id = ? "
-                + "ORDER BY c.updated_at DESC, c.id DESC";
-
-        try (Connection connection = connections.open();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            statement.setLong(1, userId);
-            statement.setLong(2, userId);
-
-            try (ResultSet result = statement.executeQuery()) {
-
-                List<Conversation> conversations = new ArrayList<>();
-
-                while (result.next()) {
-                    conversations.add(readConversation(result));
+        ensureWorkspace();
+        // One roster query and one preview query, independent of the number of chats.
+        var chats = new java.util.LinkedHashMap<Long, Conversation>();
+        String roster = """
+                SELECT c.id AS cid, c.created_at AS created, c.updated_at, g.name, g.description, g.avatar, g.admin_id,
+                """ + USER_COLUMNS + """
+                 FROM conversation_members own JOIN conversations c ON c.id=own.conversation_id
+                 LEFT JOIN chat_groups g ON g.conversation_id=c.id
+                 JOIN conversation_members member_row ON member_row.conversation_id=c.id
+                 JOIN users u ON u.id=member_row.user_id
+                 WHERE own.user_id=? ORDER BY c.updated_at DESC, c.id DESC, u.full_name, u.id
+                """;
+        try (var db = connections.open(); var s = db.prepareStatement(roster)) {
+            s.setLong(1, userId);
+            try (var rs = s.executeQuery()) {
+                while (rs.next()) {
+                    long id = rs.getLong("cid");
+                    var chat = chats.get(id);
+                    if (chat == null) {
+                        chat = new Conversation();
+                        chat.setId(id);
+                        chat.setTitle(rs.getString("name"));
+                        chat.setGroup(chat.getTitle() != null);
+                        if (chat.isGroup()) chat.setAdminId(rs.getLong("admin_id"));
+                        chat.setDescription(rs.getString("description"));
+                        chat.setAvatar(rs.getString("avatar"));
+                        chat.setCreatedAt(dateTime(rs, "created"));
+                        chat.setUpdatedAt(dateTime(rs, "updated_at"));
+                        chat.setParticipants(new ArrayList<>());
+                        chats.put(id, chat);
+                    }
+                    chat.getParticipants().add(readUser(rs));
                 }
-
-                return conversations;
+            }
+            for (var chat : chats.values()) {
+                if (chat.getParticipants().size() > 2) chat.setGroup(true);
+                if (chat.getTitle() == null) {
+                    String title = chat.getParticipants().stream().filter(u -> u.getId() != userId)
+                            .map(User::getFullName).collect(java.util.stream.Collectors.joining(", "));
+                    chat.setTitle(title.isBlank() ? "Conversation " + chat.getId() : title);
+                }
+            }
+            String previews = "SELECT " + MESSAGE_COLUMNS + """
+                    , recent.unread FROM (
+                        SELECT x.conversation_id, MAX(x.id) AS last_id,
+                               SUM(x.sender_id<>own.user_id AND x.status<>'READ' AND d.message_id IS NULL) AS unread
+                        FROM messages x JOIN conversation_members own ON own.conversation_id=x.conversation_id
+                        LEFT JOIN hidden_messages h ON h.message_id=x.id AND h.user_id=own.user_id
+                        LEFT JOIN deleted_messages d ON d.message_id=x.id
+                        WHERE own.user_id=? AND h.message_id IS NULL GROUP BY x.conversation_id
+                    ) recent JOIN messages m ON m.id=recent.last_id
+                    JOIN users u ON u.id=m.sender_id LEFT JOIN attachments a ON a.message_id=m.id
+                    """;
+            try (var p = db.prepareStatement(previews)) {
+                p.setLong(1, userId);
+                try (var rs = p.executeQuery()) {
+                    while (rs.next()) {
+                        var chat = chats.get(rs.getLong("conversation_id"));
+                        if (chat == null) continue;
+                        Message latest = readMessage(rs);
+                        if (latest.getAttachment() != null && latest.getAttachment().getFileType() == FileType.AUDIO) {
+                            latest.setMessageType("VOICE");
+                            latest.setAttachmentId(latest.getAttachment().getId());
+                        }
+                        chat.setLatest(latest);
+                        // Message status is shared by all recipients. Only direct totals are reliable.
+                        if (!chat.isGroup()) chat.setUnread(rs.getInt("unread"));
+                    }
+                }
             }
         }
+        return List.copyOf(chats.values());
     }
 
     public Conversation openDirectConversation(
@@ -198,6 +260,7 @@ public class ChatRepository {
 
         requireId(userId);
         requireId(contactUserId);
+        ensureWorkspace();
 
         if (userId == contactUserId) {
             throw new IllegalArgumentException(
@@ -287,6 +350,7 @@ public class ChatRepository {
             long conversationId
     ) throws SQLException {
 
+        ensureWorkspace();
         requireId(userId);
         requireId(conversationId);
 
@@ -298,9 +362,12 @@ public class ChatRepository {
                     "SELECT " + MESSAGE_COLUMNS + " FROM messages m "
                             + "JOIN users u ON u.id = m.sender_id "
                             + "LEFT JOIN attachments a ON a.message_id = m.id "
-                            + "WHERE m.conversation_id = ? ORDER BY m.id DESC LIMIT ?")) {
+                            + "WHERE m.conversation_id = ? AND NOT EXISTS "
+                            + "(SELECT 1 FROM hidden_messages h WHERE h.message_id=m.id AND h.user_id=?) "
+                            + "ORDER BY m.id DESC LIMIT ?")) {
                 statement.setLong(1, conversationId);
-                statement.setInt(2, HISTORY_LIMIT);
+                statement.setLong(2, userId);
+                statement.setInt(3, HISTORY_LIMIT);
 
                 try (ResultSet result = statement.executeQuery()) {
 
@@ -324,6 +391,7 @@ public class ChatRepository {
             String content
     ) throws SQLException {
 
+        ensureWorkspace();
         requireId(userId);
         requireId(conversationId);
 
@@ -415,6 +483,7 @@ public class ChatRepository {
             long fileSize
     ) throws SQLException {
 
+        ensureWorkspace();
         requireId(userId);
         requireId(conversationId);
 
@@ -658,7 +727,8 @@ public class ChatRepository {
                 + "JOIN conversation_members other "
                 + "ON other.conversation_id = c.id AND other.user_id = ? "
                 + "JOIN users u ON u.id = other.user_id "
-                + "WHERE (SELECT COUNT(*) FROM conversation_members cm "
+                + "WHERE NOT EXISTS (SELECT 1 FROM chat_groups g WHERE g.conversation_id=c.id) "
+                + "AND (SELECT COUNT(*) FROM conversation_members cm "
                 + "WHERE cm.conversation_id = c.id) = 2 "
                 + "ORDER BY c.id LIMIT 1";
 
@@ -770,6 +840,7 @@ public class ChatRepository {
 
             message.setAttachment(attachment);
         }
+        if (result.getBoolean("deleted")) message.redact();
         return message;
     }
 
