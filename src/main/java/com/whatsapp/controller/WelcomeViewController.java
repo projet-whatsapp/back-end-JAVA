@@ -23,11 +23,11 @@ public class WelcomeViewController {
         scrollPane.viewportBoundsProperty().addListener((o, old, bounds) ->
                 scrollContent.setMinHeight(bounds.getHeight()));
 
-        User user = ChatSession.getInstance().getCurrentUser();
-        if (user != null) {
-            sessionGreeting.setText("Signed in as @" + user.getUsername()
-                    + ". Start a direct conversation, find contacts by username or phone, and pick up where you left off.");
-        }
+        sessionGreeting.textProperty().bind(javafx.beans.binding.Bindings.createStringBinding(() -> {
+            User user = ChatSession.getInstance().getCurrentUser();
+            return user == null ? "Start a conversation or call a contact."
+                    : "Signed in as @" + user.getUsername() + " · Pick up a conversation or start a call.";
+        }, ChatSession.getInstance().currentUserProperty()));
     }
 
     public void setNavigationHandler(Consumer<String> handler) {

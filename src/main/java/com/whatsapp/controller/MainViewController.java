@@ -26,6 +26,8 @@ import java.util.concurrent.CompletionException;
 
 public class MainViewController implements AutoCloseable {
 
+    private final javafx.scene.control.Button restoreCall = new javafx.scene.control.Button("Return to call");
+    private boolean callActive;
     private final Map<String, Node> screens = new HashMap<>();
     private final Map<String, AutoCloseable> controllers = new HashMap<>();
 
@@ -46,6 +48,9 @@ public class MainViewController implements AutoCloseable {
     @FXML
     private void initialize() {
 
+        restoreCall.getStyleClass().add("button-primary");
+        restoreCall.setMaxWidth(Double.MAX_VALUE);
+        restoreCall.setOnAction(e -> navigateFromContent("calls"));
         sidebarController.setNavigationHandler(this::showScreen);
 
         showScreen("login");
@@ -53,6 +58,14 @@ public class MainViewController implements AutoCloseable {
 
     private void showScreen(String section) {
 
+        if ("settings".equals(section)) {
+            if (controllers.get("messages") instanceof MessagesController messages) {
+                sidebarController.selectSection("messages");
+                showContent(screens.get("messages"));
+                messages.showSettings();
+            }
+            return;
+        }
         boolean authScreen =
                 "login".equals(section) || "signup".equals(section);
 
@@ -165,6 +178,28 @@ public class MainViewController implements AutoCloseable {
                 emptyStateController.setNavigationHandler(this::navigateFromContent);
             }
 
+            if (loadedController instanceof GroupsController groups) {
+                groups.setGroupCall(this::callMember);
+                groups.onOpen(id -> {
+                    sidebarController.selectSection("messages");
+                    showScreen("messages");
+                    ((MessagesController) controllers.get("messages")).showConversation(id);
+                });
+            }
+            if (loadedController instanceof MessagesController messages) {
+                messages.setGroupCall(this::callMember);
+                messages.setGroupManager(chat -> {
+                    navigateFromContent("groups");
+                    ((GroupsController) controllers.get("groups")).edit(chat);
+                });
+                messages.setCallHandler((user, type) -> {
+                    if (controllers.get("calls") instanceof CallsController calls) {
+                        navigateFromContent("calls");
+                        calls.startCall(user, type);
+                    }
+                });
+            }
+
             // CALLS CONTROLLER
             if (loadedController instanceof CallsController callsController) {
 
@@ -175,9 +210,15 @@ public class MainViewController implements AutoCloseable {
                 );
 
                 // Pastille sur le bouton Appels tant qu'un appel est actif.
-                callsController.setOnCallActiveChanged(
-                        sidebarController::setCallsActive
-                );
+                callsController.onMinimize(() -> {
+                    sidebarController.selectSection("messages");
+                    showScreen("messages");
+                });
+                callsController.setOnCallActiveChanged(active -> {
+                    callActive = active;
+                    sidebarController.setCallsActive(active);
+                    if (!active) appShell.setTop(null);
+                });
             }
 
             // PROFILE CONTROLLER
@@ -197,6 +238,23 @@ public class MainViewController implements AutoCloseable {
         }
     }
 
+    private void callMember(com.whatsapp.model.Conversation group, String type) {
+        var current = ChatSession.getInstance().getCurrentUser();
+        if (current == null) return;
+        var members = group.getParticipants().stream().filter(u -> u.getId() != current.getId()).toList();
+        if (members.isEmpty()) return;
+        var labels = members.stream().map(u -> u.getFullName() + "  @" + u.getUsername()).toList();
+        var picker = new javafx.scene.control.ChoiceDialog<>(labels.getFirst(), labels);
+        picker.initOwner(appShell.getScene().getWindow());
+        picker.setTitle(group.getTitle());
+        picker.setHeaderText("Call one member with shared group chat");
+        picker.setContentText("Invite");
+        picker.showAndWait().ifPresent(label -> {
+            navigateFromContent("calls");
+            ((CallsController) controllers.get("calls")).startCall(members.get(labels.indexOf(label)), type, group.getId());
+        });
+    }
+
     private void navigateFromContent(String target) {
         sidebarController.selectSection(target);
         showScreen(target);
@@ -207,6 +265,7 @@ public class MainViewController implements AutoCloseable {
     }
 
     private void showContent(Node screen) {
+        appShell.setTop(callActive && sidebar.getParent() != null && screen != screens.get("calls") ? restoreCall : null);
         contentArea.getChildren().setAll(screen);
         Motion.fadeIn(screen);
         if (!Motion.isReducedMotion()) {
@@ -227,6 +286,7 @@ public class MainViewController implements AutoCloseable {
 
         sidebarController.selectSection("messages");
 
+        boolean returning = screens.containsKey("messages");
         // Charger le contrôleur des appels dès l'entrée dans l'application.
         // CallsController enregistre ainsi son listener TCP même si l'utilisateur
         // reste dans l'écran Messages lorsqu'un appel entrant arrive.
@@ -234,6 +294,9 @@ public class MainViewController implements AutoCloseable {
 
         // Revenir immédiatement à l'écran habituel : Messages.
         showScreen("messages");
+        if (returning && controllers.get("messages") instanceof MessagesController messages) {
+            messages.connect();
+        }
     }
 
     // =========================================================

@@ -1,65 +1,50 @@
-/* ==========================================================================
-   WHATSAPP DESKTOP — DESIGN TOKENS ("Obsidian & Emerald")
-   Layer 1: Primitive   (raw palette, type scale, radii)
-   Layer 2: Semantic    (purpose-driven aliases)
-   Layer 3: Component   (control-specific tokens)
-   ========================================================================== */
-
+/* Glacier Blue. Color aliases are resolved against the active root palette. */
 .root {
-    /* ----------------------------------------------------------------------
-       1. PRIMITIVE TOKENS
-       ---------------------------------------------------------------------- */
-
-    /* Obsidian neutral surfaces */
-    -p-obsidian-950: #0B0F14;
-    -p-obsidian-900: #10161E;
-    -p-obsidian-850: #151D27;
-    -p-obsidian-800: #1B2531;
-    -p-obsidian-750: #222E3C;
-    -p-obsidian-700: #2B3949;
-    -p-obsidian-600: #3D5064;
-
-    /* Cool gray text scale */
-    -p-gray-50: #F3F6FA;
-    -p-gray-100: #E6ECF2;
-    -p-gray-200: #CFD8E3;
-    -p-gray-300: #B3C0CE;
-    -p-gray-400: #95A4B4;
-    -p-gray-500: #7E8FA1;
-
-    /* Emerald brand scale */
-    -p-emerald-200: #A7F3D0;
-    -p-emerald-300: #6EE7B7;
-    -p-emerald-400: #34D399;
-    -p-emerald-500: #10B981;
-    -p-emerald-600: #059669;
-    -p-emerald-700: #047857;
-    -p-emerald-800: #065F46;
-    -p-emerald-900: #064E3B;
-    -p-emerald-950: #0D271F;
-
-    /* Supporting status hues */
-    -p-sky-300: #7DD3FC;
-    -p-sky-950: #0E2433;
-    -p-sky-800: #1D4E6B;
-
-    -p-amber-400: #FBBF24;
-    -p-amber-950: #2A2110;
-    -p-amber-800: #6B4E12;
-
-    -p-rose-300: #FDA4AF;
-    -p-rose-400: #FB7185;
-    -p-rose-900: #2E141B;
-    -p-rose-800: #6E2433;
-
-    /* Alpha overlays & shadows */
-    -p-white-04: rgba(255, 255, 255, 0.04);
-    -p-white-08: rgba(255, 255, 255, 0.08);
-    -p-white-12: rgba(255, 255, 255, 0.12);
-    -p-black-40: rgba(0, 0, 0, 0.40);
-    -p-black-55: rgba(0, 0, 0, 0.55);
-    -p-focus-glow: rgba(52, 211, 153, 0.18);
-
+    -p-surface-950: #F0F5FC;
+    -p-surface-900: #FFFFFF;
+    -p-surface-850: #FFFFFF;
+    -p-surface-800: #F6F9FF;
+    -p-surface-750: #F0F6FF;
+    -p-surface-700: #DFE8F4;
+    -p-surface-600: #9FCBFF;
+    -p-ink-50: #192B43;
+    -p-ink-100: #243951;
+    -p-ink-200: #365378;
+    -p-ink-300: #526A87;
+    -p-ink-400: #5B728F;
+    -p-ink-500: #647B96;
+    -p-brand-200: #42648C;
+    -p-brand-300: #2468BC;
+    -p-brand-400: #2468BC;
+    -p-brand-500: #4389F5;
+    -p-brand-600: #3278E8;
+    -p-brand-700: #286DD4;
+    -p-brand-800: #9FCBFF;
+    -p-brand-900: #2868D0;
+    -p-brand-950: #E5F1FF;
+    -p-sky-300: #2468BC;
+    -p-sky-950: #EDF6FF;
+    -p-sky-800: #BBD9FA;
+    -p-amber-400: #895800;
+    -p-amber-950: #FFF8E8;
+    -p-amber-800: #F2D598;
+    -p-rose-300: #B82740;
+    -p-rose-400: #DC354F;
+    -p-rose-900: #FFF0F2;
+    -p-rose-800: #FFB6C2;
+    -p-overlay-04: #F0F6FF;
+    -p-overlay-08: #E5F1FF;
+    -p-overlay-12: #D1E5FF;
+    -shadow-raised: #214C801F;
+    -shadow-card: #214C801A;
+    -p-focus-glow: #4389F533;
+    -ice: #F6F9FF;
+    -selection-start: #DEEDFF;
+    -selection-end: #F4F9FF;
+    -brand: #4389F5;
+    -decline: #EF5265;
+    -wash: #E2EEFF;
+    -shade: rgba(26,55,93,0.26);
     /* Typography scale (literal px in app.css; JavaFX looked-ups support colors only):
        11px caption · 12px label · 13px secondary · 14px body · 16px section · 20–30px titles
        Radius scale (literal px in app.css): 6px xs · 8px sm · 10px md · 14px lg · 18px xl · 999px pill */
@@ -69,44 +54,44 @@
        ---------------------------------------------------------------------- */
 
     /* Surfaces */
-    -color-bg: -p-obsidian-950;
-    -color-surface: -p-obsidian-900;
-    -color-panel: -p-obsidian-850;
-    -color-elevated: -p-obsidian-800;
-    -color-input: -p-obsidian-800;
-    -color-hover: -p-obsidian-750;
-    -color-pressed: -p-obsidian-700;
+    -color-bg: -p-surface-950;
+    -color-surface: -p-surface-900;
+    -color-panel: -p-surface-850;
+    -color-elevated: -p-surface-800;
+    -color-input: -p-surface-800;
+    -color-hover: -p-surface-750;
+    -color-pressed: #D1E5FF;
 
     /* Borders & dividers */
-    -color-border: -p-obsidian-700;
-    -color-border-strong: -p-obsidian-600;
-    -color-border-subtle: -p-obsidian-800;
-    -color-divider: -p-obsidian-700;
+    -color-border: -p-surface-700;
+    -color-border-strong: -p-surface-600;
+    -color-border-subtle: #EAF0F8;
+    -color-divider: -p-surface-700;
 
     /* Text (all >= 4.5:1 on their intended surfaces) */
-    -color-heading: -p-gray-50;
-    -color-text: -p-gray-100;
-    -color-text-secondary: -p-gray-300;
-    -color-text-muted: -p-gray-400;
-    -color-text-faint: -p-gray-500;
+    -color-heading: -p-ink-50;
+    -color-text: -p-ink-100;
+    -color-text-secondary: -p-ink-300;
+    -color-text-muted: -p-ink-400;
+    -color-text-faint: -p-ink-500;
 
     /* Brand accent — reserved for primary actions, selection, focus, own bubbles */
-    -color-primary: -p-emerald-700;
-    -color-primary-hover: -p-emerald-600;
-    -color-primary-pressed: -p-emerald-800;
-    -color-primary-strong: -p-emerald-900;
-    -color-primary-soft: -p-emerald-950;
-    -color-primary-border: -p-emerald-800;
+    -color-primary: -p-brand-700;
+    -color-primary-hover: -p-brand-600;
+    -color-primary-pressed: #2868D0;
+    -color-primary-strong: -p-brand-900;
+    -color-primary-soft: -p-brand-950;
+    -color-primary-border: -p-brand-800;
     -color-on-primary: #FFFFFF;
-    -color-accent: -p-emerald-400;
-    -color-accent-strong: -p-emerald-300;
-    -color-focus-ring: -p-emerald-400;
+    -color-accent: -p-brand-400;
+    -color-accent-strong: -p-brand-300;
+    -color-focus-ring: #559BED;
     -color-focus-glow: -p-focus-glow;
 
     /* Status */
-    -color-success: -p-emerald-400;
-    -color-success-bg: -p-emerald-950;
-    -color-success-border: -p-emerald-800;
+    -color-success: #147859;
+    -color-success-bg: #E6FAF3;
+    -color-success-border: #9BE4CA;
 
     -color-danger: -p-rose-300;
     -color-danger-icon: -p-rose-400;
@@ -130,7 +115,7 @@
     -nav-icon: -color-text-muted;
     -nav-icon-hover: -color-heading;
     -nav-icon-active: -color-accent;
-    -nav-bg-hover: -p-white-04;
+    -nav-bg-hover: -p-overlay-04;
     -nav-bg-active: -color-primary-soft;
 
     -button-primary-bg: -color-primary;
@@ -150,19 +135,87 @@
     -input-text: -color-heading;
     -input-prompt: -color-text-faint;
 
-    -bubble-own-bg: -color-primary;
-    -bubble-own-text: #FFFFFF;
-    -bubble-own-meta: -p-emerald-200;
-    -bubble-received-bg: -color-elevated;
+    -bubble-own-bg: #DCEBFF;
+    -bubble-own-text: #24466F;
+    -bubble-own-meta: -p-brand-200;
+    -bubble-received-bg: #EDF2F8;
     -bubble-received-border: -color-border-subtle;
-    -bubble-received-text: -color-heading;
+    -bubble-received-text: #243951;
 
     -avatar-bg: -color-primary-soft;
     -avatar-border: -color-primary-border;
     -avatar-text: -color-accent-strong;
 
-    -tooltip-bg: -p-obsidian-750;
+    -tooltip-bg: -p-surface-750;
     -tooltip-border: -color-border;
 
     -fx-background-color: -color-bg;
+}
+
+.root.dark {
+    -p-surface-950: #0B0F14;
+    -p-surface-900: #10161E;
+    -p-surface-850: #151D27;
+    -p-surface-800: #1B2531;
+    -p-surface-750: #222E3C;
+    -p-surface-700: #2B3949;
+    -p-surface-600: #3D5064;
+
+    /* Cool gray text scale */
+    -p-ink-50: #F3F6FA;
+    -p-ink-100: #E6ECF2;
+    -p-ink-200: #CFD8E3;
+    -p-ink-300: #B3C0CE;
+    -p-ink-400: #95A4B4;
+    -p-ink-500: #7E8FA1;
+
+    /* Emerald brand scale */
+    -p-brand-200: #A7F3D0;
+    -p-brand-300: #6EE7B7;
+    -p-brand-400: #34D399;
+    -p-brand-500: #10B981;
+    -p-brand-600: #059669;
+    -p-brand-700: #047857;
+    -p-brand-800: #065F46;
+    -p-brand-900: #064E3B;
+    -p-brand-950: #0D271F;
+
+    /* Supporting status hues */
+    -p-sky-300: #7DD3FC;
+    -p-sky-950: #0E2433;
+    -p-sky-800: #1D4E6B;
+
+    -p-amber-400: #FBBF24;
+    -p-amber-950: #2A2110;
+    -p-amber-800: #6B4E12;
+
+    -p-rose-300: #FDA4AF;
+    -p-rose-400: #FB7185;
+    -p-rose-900: #2E141B;
+    -p-rose-800: #6E2433;
+
+    /* Alpha overlays & shadows */
+    -p-overlay-04: rgba(255, 255, 255, 0.04);
+    -p-overlay-08: rgba(255, 255, 255, 0.08);
+    -p-overlay-12: rgba(255, 255, 255, 0.12);
+    -shadow-raised: rgba(0, 0, 0, 0.40);
+    -shadow-card: rgba(0, 0, 0, 0.55);
+    -p-focus-glow: rgba(52, 211, 153, 0.18);
+
+    -ice: -color-bg;
+    -selection-start: -color-primary-soft;
+    -selection-end: -color-panel;
+    -brand: -color-primary;
+    -wash: -color-panel;
+    -color-border-subtle: -p-surface-800;
+    -color-focus-ring: -color-accent;
+    -color-pressed: -p-surface-700;
+    -color-primary-pressed: -p-brand-800;
+    -color-success: -color-accent;
+    -color-success-bg: -color-primary-soft;
+    -color-success-border: -color-primary-border;
+    -bubble-own-bg: -color-primary;
+    -bubble-own-text: white;
+    -bubble-received-bg: -color-elevated;
+    -bubble-received-text: -color-heading;
 }

@@ -53,7 +53,7 @@ public class ChatClient implements AutoCloseable {
 
     private final String host;
     private final int port;
-    private static final int MEDIA_PORT = 5001;
+    private final int mediaPort;
 
     private final Object lifecycleLock = new Object();
 
@@ -110,6 +110,12 @@ public class ChatClient implements AutoCloseable {
     }
 
     public ChatClient(String host, int port) {
+        this(host, port, 5001);
+    }
+
+    public ChatClient(String host, int port, int mediaPort) {
+        if (mediaPort < 1 || mediaPort > 65535) throw new IllegalArgumentException("Invalid media port.");
+        this.mediaPort = mediaPort;
         this.host = Objects.requireNonNull(host);
 
         if (port <= 0 || port > 65_535) {
@@ -398,6 +404,7 @@ public class ChatClient implements AutoCloseable {
     }
 
     public CompletableFuture<User> selectUser(long userId) {
+        authenticatedId = 0;
         return request(
                 "SELECT_USER",
                 Map.of("userId", userId),
@@ -408,6 +415,9 @@ public class ChatClient implements AutoCloseable {
     // =========================================================
     // AUTHENTICATION
     // =========================================================
+
+    private volatile long authenticatedId;
+    public boolean signedInAs(long id) { return id > 0 && authenticatedId == id && isConnected(); }
 
     public CompletableFuture<User> login(
             String identifier,
@@ -427,14 +437,17 @@ public class ChatClient implements AutoCloseable {
             );
         }
 
-        return request(
+        return this.<User>request(
                 "LOGIN",
                 Map.of(
                         "identifier", identifier.trim(),
                         "password", password
                 ),
                 User.class
-        );
+        ).thenApply(user -> {
+            authenticatedId = user.getId();
+            return user;
+        });
     }
 
     public CompletableFuture<User> register(
@@ -470,7 +483,7 @@ public class ChatClient implements AutoCloseable {
                 "LOGOUT",
                 Map.of(),
                 JsonObject.class
-        ).thenApply(response -> null);
+        ).thenApply(response -> { authenticatedId = 0; return null; });
     }
 
     public CompletableFuture<User> updateProfile(
@@ -523,6 +536,14 @@ public class ChatClient implements AutoCloseable {
                 Map.of(),
                 CONVERSATIONS
         );
+    }
+
+    public CompletableFuture<Long> saveGroup(com.whatsapp.model.GroupEdit edit) {
+        return request("SAVE_GROUP", edit, Long.class);
+    }
+
+    public CompletableFuture<Long> leaveGroup(long conversationId) {
+        return request("LEAVE_GROUP", Map.of("conversationId", conversationId), Long.class);
     }
 
     public CompletableFuture<Conversation> openDirectConversation(
@@ -579,6 +600,12 @@ public class ChatClient implements AutoCloseable {
                 JsonObject.class
         ).thenApply(ignored -> null);
     }
+    public CompletableFuture<Void> deleteMessage(long conversationId, long messageId, boolean everyone) {
+        return request(everyone ? "DELETE_MESSAGE" : "HIDE_MESSAGE",
+                Map.of("conversationId", conversationId, "messageId", messageId), Object.class)
+                .thenApply(ignored -> null);
+    }
+
     public CompletableFuture<Void> deleteMessage(long messageId) {
         return request(
                 "DELETE_MESSAGE",
@@ -913,7 +940,7 @@ public class ChatClient implements AutoCloseable {
 
                 try (Socket socket = new Socket()) {
                     socket.connect(
-                            new InetSocketAddress(host, MEDIA_PORT),
+                            new InetSocketAddress(host, mediaPort),
                             5000
                     );
                     socket.setSoTimeout(30_000);
@@ -981,7 +1008,7 @@ public class ChatClient implements AutoCloseable {
                 try (Socket socket = new Socket()) {
 
                     socket.connect(
-                            new InetSocketAddress(host, MEDIA_PORT),
+                            new InetSocketAddress(host, mediaPort),
                             5000
                     );
 
@@ -1046,6 +1073,10 @@ public class ChatClient implements AutoCloseable {
             long receiverId,
             String callType
     ) {
+        return startCall(receiverId, callType, 0);
+    }
+
+    public CompletableFuture<JsonObject> startCall(long receiverId, String callType, long groupId) {
         if (receiverId <= 0) {
             return CompletableFuture.failedFuture(
                     new IllegalArgumentException("Invalid receiver id.")
@@ -1070,6 +1101,7 @@ public class ChatClient implements AutoCloseable {
                 "START_CALL",
                 Map.of(
                         "receiverId", receiverId,
+                        "groupId", groupId,
                         "callType", normalizedType
                 ),
                 JsonObject.class
@@ -1182,6 +1214,7 @@ public class ChatClient implements AutoCloseable {
             ++generation;
             closed = permanent;
             connected = false;
+            authenticatedId = 0;
 
             if (socket != null) {
                 try {

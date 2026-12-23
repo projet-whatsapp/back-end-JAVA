@@ -14,6 +14,18 @@ public class Message {
     private long senderId;
     private String senderName;
     private String content;
+    private boolean deleted;
+
+    public void redact() {
+        deleted = true;
+        content = null;
+        attachment = null;
+        attachmentId = null;
+        durationMs = null;
+        mimeType = null;
+        fileSize = null;
+        messageType = "TEXT";
+    }
     private MessageStatus status;
     private LocalDateTime sentAt;
     private LocalDateTime deliveredAt;

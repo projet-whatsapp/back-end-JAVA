@@ -1,27 +1,55 @@
 <?xml version="1.0" encoding="UTF-8"?>
-
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
-
-<ScrollPane xmlns="http://javafx.com/javafx/21"
-            xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="com.whatsapp.controller.EmptyStateController"
-            stylesheets="@../styles/app.css"
-            fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
-            styleClass="screen-scroll">
-    <VBox alignment="CENTER" styleClass="screen-scroll-content">
-        <VBox styleClass="empty-state-card">
-            <StackPane styleClass="empty-state-icon">
-                <FontIcon iconLiteral="mdi2a-account-group-outline"/>
-            </StackPane>
-            <Label text="Groups are coming soon" styleClass="empty-state-title"/>
-            <Label text="Your group conversations will appear here once group creation is available. For now, you can chat one-to-one with your contacts."
-                   styleClass="empty-state-description"/>
-            <Label text="Coming in a future update" styleClass="availability-badge"/>
-            <Button text="Back to messages"
-                    onAction="#backToMessages"
-                    styleClass="button-secondary"/>
-        </VBox>
+<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="com.whatsapp.controller.GroupsController" styleClass="groups-screen" stylesheets="@../styles/app.css">
+    <VBox fx:id="directory" spacing="18" styleClass="groups-page">
+        <HBox alignment="CENTER_LEFT" spacing="12">
+            <Label text="Groups" styleClass="screen-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <TextField fx:id="search" promptText="Search groups…" accessibleText="Search groups" prefWidth="265" minWidth="90"/>
+            <Button fx:id="create" text="Create group" styleClass="button-primary" onAction="#createGroup">
+                <graphic><FontIcon iconLiteral="mdi2p-plus" iconSize="18"/></graphic>
+            </Button>
+        </HBox>
+        <Label fx:id="count" styleClass="eyebrow"/>
+        <StackPane VBox.vgrow="ALWAYS">
+            <ScrollPane fx:id="scroll" fitToWidth="true" hbarPolicy="NEVER" styleClass="group-scroll">
+                <FlowPane fx:id="cards" hgap="16" vgap="16" minWidth="0" styleClass="group-grid"/>
+            </ScrollPane>
+            <VBox fx:id="state" alignment="CENTER" spacing="12">
+                <StackPane styleClass="empty-state-icon"><FontIcon iconLiteral="mdi2a-account-group-outline"/></StackPane>
+                <Label fx:id="status" styleClass="section-title" wrapText="true" maxWidth="420"/>
+                <Button fx:id="retry" text="Retry" styleClass="button-secondary" onAction="#refresh"/>
+            </VBox>
+        </StackPane>
     </VBox>
-</ScrollPane>
+    <StackPane fx:id="overlay" minHeight="0" visible="false" managed="false" styleClass="shade">
+        <VBox maxWidth="490" minHeight="0" maxHeight="570" spacing="10" styleClass="modal-card">
+            <Label fx:id="heading" styleClass="screen-title"/>
+            <HBox spacing="12" alignment="CENTER_LEFT">
+                <Button fx:id="picture" onAction="#chooseImage" accessibleText="Choose group picture" styleClass="group-photo">
+                    <tooltip><Tooltip text="Choose group picture"/></tooltip>
+                </Button>
+                <VBox spacing="8" HBox.hgrow="ALWAYS">
+                    <TextField fx:id="name" promptText="Group name" accessibleText="Group name"/>
+                    <TextField fx:id="description" promptText="Description (optional)" accessibleText="Group description"/>
+                </VBox>
+            </HBox>
+            <Label fx:id="selection" styleClass="field-label"/>
+            <HBox fx:id="previews" alignment="CENTER_LEFT" spacing="4"/>
+            <TextField fx:id="lookup" promptText="Find a contact…" accessibleText="Find a contact"/>
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" minHeight="54" VBox.vgrow="ALWAYS" styleClass="group-scroll">
+                <VBox fx:id="choices" spacing="9"/>
+            </ScrollPane>
+            <Label fx:id="error" wrapText="true" styleClass="form-error"/>
+            <HBox alignment="CENTER_RIGHT" spacing="10">
+                <Button fx:id="leave" text="Leave group" styleClass="link-button" onAction="#leaveGroup"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="cancel" text="Cancel" styleClass="button-secondary" onAction="#closeEditor"/>
+                <Button fx:id="save" styleClass="button-primary" onAction="#saveGroup"/>
+            </HBox>
+        </VBox>
+    </StackPane>
+</StackPane>

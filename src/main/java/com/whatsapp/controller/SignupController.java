@@ -27,6 +27,7 @@ public class SignupController {
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{3,50}$");
 
     @FXML private ScrollPane scrollPane;
+    @FXML private VBox intro;
     @FXML private VBox scrollContent;
 
     @FXML private TextField fullNameField;
@@ -67,6 +68,8 @@ public class SignupController {
 
     @FXML
     private void initialize() {
+        intro.visibleProperty().bind(scrollPane.widthProperty().greaterThanOrEqualTo(960));
+        intro.managedProperty().bind(intro.visibleProperty());
 
         visiblePasswordField.textProperty()
                 .bindBidirectional(passwordField.textProperty());

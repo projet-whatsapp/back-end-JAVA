@@ -52,7 +52,7 @@
                         styleClass="welcome-action-card"
                         HBox.hgrow="ALWAYS"
                         maxWidth="Infinity"
-                        accessibleText="Groups (coming soon)">
+                        accessibleText="Create and manage groups">
                     <graphic>
                         <HBox alignment="CENTER_LEFT" spacing="12" mouseTransparent="true">
                             <StackPane styleClass="welcome-card-icon">
@@ -60,7 +60,7 @@
                             </StackPane>
                             <VBox spacing="3">
                                 <Label text="Groups" styleClass="welcome-card-title"/>
-                                <Label text="Group conversations · Coming soon" styleClass="welcome-card-subtitle"/>
+                                <Label text="Create and manage groups" styleClass="welcome-card-subtitle"/>
                             </VBox>
                         </HBox>
                     </graphic>
@@ -70,7 +70,7 @@
                         styleClass="welcome-action-card"
                         HBox.hgrow="ALWAYS"
                         maxWidth="Infinity"
-                        accessibleText="Calls (coming soon)">
+                        accessibleText="Calls">
                     <graphic>
                         <HBox alignment="CENTER_LEFT" spacing="12" mouseTransparent="true">
                             <StackPane styleClass="welcome-card-icon">
@@ -78,14 +78,14 @@
                             </StackPane>
                             <VBox spacing="3">
                                 <Label text="Calls" styleClass="welcome-card-title"/>
-                                <Label text="Voice &amp; video calls · Coming soon" styleClass="welcome-card-subtitle"/>
+                                <Label text="Start a voice or video call" styleClass="welcome-card-subtitle"/>
                             </VBox>
                         </HBox>
                     </graphic>
                 </Button>
             </HBox>
 
-            <Label text="Messages are saved before delivery. Press Ctrl+Enter to send a message."
+            <Label text="Use Ctrl+Enter to send a message."
                    styleClass="welcome-footer"/>
         </VBox>
     </VBox>

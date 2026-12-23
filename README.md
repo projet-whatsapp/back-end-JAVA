@@ -6,7 +6,7 @@ over a socket; only the server opens JDBC connections.
 
 ## Run locally
 
-1. Import `app_whatsapp-1.sql` into the `app_whatsapp` MySQL database.
+1. Use the existing `app_whatsapp` MySQL database. The repository includes a reference schema in `src/test/resources/db/app_whatsapp-schema.sql`.
 2. Start MySQL and check the connection settings below.
 3. Start the server in one terminal:
 
@@ -20,20 +20,16 @@ over a socket; only the server opens JDBC connections.
    mvn javafx:run
    ```
 
-5. Expand **Developer tools** above the conversation list, choose an existing
-   database user, and click **Use this user** (this panel opens automatically
-   when no authenticated session is active). Add a contact by their username or
-   phone number, select that contact, and click **Open chat**.
-   Open a second client window with another existing user to test live messages.
-   Messages are saved before they are delivered; recent history remains after
-   reconnecting. Ctrl+Enter sends a message.
+5. Sign in or create an account. Use the compose icon beside **Chats** to
+   find a contact or add one by username or phone. Select the contact and
+   choose **Open chat**. Ctrl+Enter sends the message.
+6. Open **Settings** from the gear in the sidebar for appearance, composer
+   shortcuts and connection controls. The existing development account
+   selector is under **Advanced**. The development command `SELECT_USER`
+   bypasses authentication. Keep the default loopback binding and use it
+   only in a trusted local development environment.
 
-Login and registration belong to a separate feature. The existing-user selector
-is a temporary development entry point, not authentication. The server listens
-on loopback by default. Replace `SELECT_USER` with the team's authenticated
-session before using the application outside a trusted local development setup.
-No users are created automatically. An empty database shows an explanation and
-can be refreshed after the registration feature creates accounts.
+See [Glacier Blue](GLACIER.md) for UI changes, test instructions and limitations.
 
 ## Configuration
 
@@ -53,8 +49,8 @@ default `127.0.0.1`), and `CHAT_SERVER_PORT` (both, default `5000`). Matching
 properties are `chat.server.host`, `chat.server.bind`, and `chat.server.port`.
 
 If the server is unavailable, the client displays an error and can reconnect with
-**Connect** after the server starts. Each client window selects one user per
-connection. Restart the window to choose another user.
+**Retry** after the server starts. Manual connection and refresh actions
+are also available under **Settings**. Sign out from Profile to change accounts.
 
 ## Scope
 
@@ -64,9 +60,16 @@ connection. Restart the window to choose another user.
   text messages, and the selected user's profile.
 - History loads the latest 200 messages; text messages allow up to 10,000
   characters. New messages are routed only to that conversation's members.
-- Group creation, attachment transfer, calls, and delivery/read receipts are
-  not implemented in this step. Their existing screens/models remain available
-  for later work.
+- The desktop client supports attachments, voice messages, delivery and read
+  indicators, group creation and administration, private message hiding and
+  synchronized deletion. Audio and video connect two people. Starting a call
+  from a group also opens that group's shared chat for both callers.
+
+Restart both server and client after updating. The server initializes three
+additive tables from [workspace.sql](src/main/resources/db/workspace.sql) on
+first conversation access. Use a database account with CREATE permission.
+Sign in normally for group edits and deletion. See [Glacier Blue](GLACIER.md)
+for behavior, limitations and verification.
 
 ## Verification
 

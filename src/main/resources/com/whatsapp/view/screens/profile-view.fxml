@@ -71,6 +71,8 @@
             <VBox spacing="10" styleClass="profile-actions">
                 <Button fx:id="saveButton" text="Save changes" onAction="#saveProfile"
                         maxWidth="Infinity" styleClass="button-primary"/>
+                <Button fx:id="cancelButton" text="Discard changes" onAction="#cancelChanges"
+                        maxWidth="Infinity" styleClass="button-ghost"/>
                 <Button fx:id="signOutButton" text="Sign out" onAction="#signOut"
                         maxWidth="Infinity" styleClass="button-secondary"/>
             </VBox>

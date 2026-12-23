@@ -80,6 +80,80 @@ public final class CallsController implements AutoCloseable {
     @FXML private FontIcon lobbyBannerIcon;
     @FXML private Label lobbyBannerLabel;
     @FXML private ListView<User> contactList;
+    @FXML private javafx.scene.control.TextField callSearch;
+    @FXML private javafx.scene.control.ComboBox<String> historyFilter;
+    @FXML private ListView<Recent> history;
+    @FXML private Button minimize;
+
+    private record Recent(long id, String name, String type, boolean incoming, String time,
+                          String result, String duration) {}
+    private final List<Recent> recents = new java.util.ArrayList<>();
+    private List<User> directory = List.of();
+    private java.time.LocalDateTime started;
+
+    void onMinimize(Runnable action) {
+        minimize.setOnAction(e -> action.run());
+    }
+
+    private void remember(String result) {
+        if (started == null || session.getCurrentUser() == null) return;
+        recents.addFirst(new Recent(remoteUserId, remoteDisplayName(), activeCallType, incomingCall,
+                started.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm")), result,
+                durationDetail()));
+        started = null;
+        filterCalls();
+    }
+
+    private void filterCalls() {
+        String term = callSearch.getText().strip().toLowerCase(Locale.ROOT);
+        contactList.getItems().setAll(directory.stream().filter(user ->
+                (displayName(user) + " @" + user.getUsername()).toLowerCase(Locale.ROOT).contains(term)).toList());
+        history.getItems().setAll(recents.stream().filter(call -> call.name().toLowerCase(Locale.ROOT).contains(term))
+                .filter(call -> switch (historyFilter.getSelectionModel().getSelectedIndex()) {
+                    case 1 -> call.incoming();
+                    case 2 -> !call.incoming();
+                    case 3 -> "Appel manqué".equals(call.result());
+                    case 4 -> "AUDIO".equals(call.type());
+                    case 5 -> "VIDEO".equals(call.type());
+                    default -> true;
+                }).toList());
+        updateLobby();
+    }
+
+    private void setupHistory() {
+        historyFilter.getItems().addAll("Tous les appels", "Entrants", "Sortants", "Manqués", "Audio", "Vidéo");
+        historyFilter.getSelectionModel().selectFirst();
+        historyFilter.setOnAction(e -> filterCalls());
+        callSearch.textProperty().addListener(o -> filterCalls());
+        history.setPlaceholder(new Label("Aucun appel à afficher"));
+        history.setCellFactory(list -> new ListCell<>() {
+            @Override protected void updateItem(Recent call, boolean empty) {
+                super.updateItem(call, empty);
+                setGraphic(null);
+                if (empty || call == null) return;
+                Label name = new Label(call.name());
+                name.getStyleClass().add("conversation-name");
+                Label when = new Label((call.incoming() ? "Entrant" : "Sortant") + " · " + call.time());
+                when.getStyleClass().add("conversation-preview");
+                Label result = new Label(call.result() + (call.duration() == null ? "" : " · " + call.duration()));
+                result.getStyleClass().add("Appel manqué".equals(call.result()) ? "field-error" : "conversation-preview");
+                VBox data = new VBox(3, name, when, result);
+                data.setMinWidth(0);
+                HBox.setHgrow(data, Priority.ALWAYS);
+                Button callback = new Button();
+                callback.getStyleClass().add("icon-button");
+                setIcon(callback, "VIDEO".equals(call.type()) ? "mdi2v-video-outline" : "mdi2p-phone-outline");
+                callback.setAccessibleText("Rappeler " + call.name());
+                callback.setTooltip(new Tooltip(callback.getAccessibleText()));
+                callback.setDisable(!usersById.containsKey(call.id()) || !canStartCall());
+                callback.setOnAction(e -> startCall(usersById.get(call.id()), call.type()));
+                HBox row = new HBox(10, Avatars.create(call.name(), "avatar-md"), data, callback);
+                row.prefWidthProperty().bind(history.widthProperty().subtract(24));
+                row.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(row);
+            }
+        });
+    }
     @FXML private VBox emptyContactsBox;
     @FXML private Label emptyContactsTitle;
     @FXML private Label emptyContactsLabel;
@@ -87,6 +161,15 @@ public final class CallsController implements AutoCloseable {
     // ---------------------------------------------------------
     // SCÈNE D'APPEL
     // ---------------------------------------------------------
+    @FXML private javafx.scene.layout.BorderPane callWorkspace;
+    @FXML private HBox meetingHeader;
+    @FXML private VBox meetingChat, meetingParticipants;
+    @FXML private Button toggleChat, meetingSend;
+    @FXML private Label meetingTitle, meetingError;
+    @FXML private javafx.scene.control.TextField meetingInput;
+    @FXML private ListView<com.whatsapp.model.Message> meetingMessages;
+    private long meetingId, meetingRequest;
+    private boolean chatExpanded;
     @FXML private StackPane callLayer;
     @FXML private StackPane remoteVideoPane;
     @FXML private VideoView remoteVideoView;
@@ -207,6 +290,13 @@ public final class CallsController implements AutoCloseable {
             (observable, oldUser, newUser) -> onFx(() -> {
                 updateUserLabel();
 
+                if (newUser == null || oldUser != null && oldUser.getId() != newUser.getId()) {
+                    directory = List.of();
+                    recents.clear();
+                    started = null;
+                    history.getItems().clear();
+                    callSearch.clear();
+                }
                 if (newUser == null) {
                     contactList.getItems().clear();
                     usersById.clear();
@@ -278,6 +368,26 @@ public final class CallsController implements AutoCloseable {
 
     @FXML
     private void initialize() {
+        meetingSend.disableProperty().bind(meetingInput.textProperty().isEmpty().or(meetingInput.disabledProperty()));
+        meetingMessages.setCellFactory(list -> new javafx.scene.control.ListCell<>() {
+            @Override protected void updateItem(com.whatsapp.model.Message msg, boolean empty) {
+                super.updateItem(msg, empty);
+                setGraphic(null);
+                if (empty || msg == null || session.getCurrentUser() == null) return;
+                boolean mine = session.getCurrentUser().getId() == msg.getSenderId();
+                Label sender = new Label(mine ? "You" : msg.getSenderName());
+                sender.getStyleClass().add("sender-title");
+                Label body = new Label(MessagesController.summary(msg));
+                body.setWrapText(true);
+                body.setMinWidth(0);
+                VBox bubble = new VBox(3, sender, body);
+                bubble.getStyleClass().addAll("message-bubble", mine ? "own-message" : "received-message");
+                bubble.maxWidthProperty().bind(list.widthProperty().multiply(.77));
+                HBox row = new HBox(bubble);
+                row.setAlignment(mine ? javafx.geometry.Pos.CENTER_RIGHT : javafx.geometry.Pos.CENTER_LEFT);
+                setGraphic(row);
+            }
+        });
 
         clock.setCycleCount(Animation.INDEFINITE);
         endedTimer.setOnFinished(e -> {
@@ -287,6 +397,7 @@ public final class CallsController implements AutoCloseable {
         });
         lobbyBannerTimer.setOnFinished(e -> FeedbackBanner.hide(lobbyBanner));
 
+        setupHistory();
         contactList.setCellFactory(list -> new ContactCell());
         contactList.setPlaceholder(new Region());
 
@@ -297,6 +408,7 @@ public final class CallsController implements AutoCloseable {
         haloInnerAnimation = pulse(haloInner, 1000);
 
         setupIcons();
+        Motion.pressFeedback(micButton, cameraButton, endCallButton, acceptCallButton, rejectCallButton);
 
         client.addEventListener(eventListener);
         client.addDisconnectListener(disconnectListener);
@@ -398,7 +510,8 @@ public final class CallsController implements AutoCloseable {
                             )
                             .toList();
 
-                    contactList.getItems().setAll(available);
+                    directory = available;
+                    filterCalls();
 
                     if (current == null) {
                         showLobbyBanner(FeedbackBanner.Type.INFO,
@@ -462,11 +575,12 @@ public final class CallsController implements AutoCloseable {
                 emptyContactsLabel.setText("Sélectionne ton compte depuis Messages.");
             } else {
                 emptyContactsTitle.setText("Aucun contact disponible");
-                emptyContactsLabel.setText("Aucun autre utilisateur dans la base de données.");
+                emptyContactsLabel.setText(callSearch.getText().isBlank() ? "Aucun autre utilisateur disponible." : "Essaie un autre nom.");
             }
         }
 
         contactList.refresh();
+        history.refresh();
     }
 
     private void showLobbyBanner(FeedbackBanner.Type type, String message) {
@@ -482,7 +596,9 @@ public final class CallsController implements AutoCloseable {
     // DÉMARRER UN APPEL
     // =========================================================
 
-    private void startCall(User recipient, String type) {
+    void startCall(User recipient, String type) { startCall(recipient, type, 0); }
+
+    void startCall(User recipient, String type, long groupId) {
 
         User current = session.getCurrentUser();
 
@@ -513,7 +629,8 @@ public final class CallsController implements AutoCloseable {
         outgoingCallPending = true;
         enter(CallState.OUTGOING_STARTING);
 
-        client.startCall(recipient.getId(), type)
+        if (groupId > 0) beginMeeting(groupId);
+        client.startCall(recipient.getId(), type, groupId)
                 .whenComplete((result, error) ->
                         onFx(() -> {
 
@@ -547,6 +664,7 @@ public final class CallsController implements AutoCloseable {
 
                             // L'utilisateur a annulé avant que le callId n'arrive.
                             if (cancelRequested) {
+                                remember("Appel annulé");
                                 teardownCall();
                                 resetToIdle();
                                 showLobbyBanner(FeedbackBanner.Type.INFO, "Appel annulé.");
@@ -656,6 +774,7 @@ public final class CallsController implements AutoCloseable {
                                 return;
                             }
 
+                            remember(error == null ? "Appel refusé" : "Erreur");
                             teardownCall();
                             resetToIdle();
 
@@ -706,6 +825,7 @@ public final class CallsController implements AutoCloseable {
                             if (wasConnected) {
                                 finishCall(CallState.ENDED, "Appel terminé", durationDetail());
                             } else {
+                                remember("Appel annulé");
                                 teardownCall();
                                 resetToIdle();
                                 showLobbyBanner(
@@ -1014,6 +1134,14 @@ public final class CallsController implements AutoCloseable {
                         ? event.payload().getAsJsonObject()
                         : new JsonObject();
 
+        if (meetingId > 0 && payload.has("conversationId") && payload.get("conversationId").getAsLong() == meetingId) {
+            if ("MESSAGE_RECEIVED".equals(event.type()))
+                appendMeeting(com.whatsapp.protocol.Protocol.JSON.fromJson(payload, com.whatsapp.model.Message.class));
+            if ("MESSAGE_DELETED".equals(event.type()) || "GROUP_CHANGED".equals(event.type())) {
+                meetingMessages.getItems().clear();
+                loadMeeting();
+            }
+        }
         String eventCallId = jsonString(payload, "callId");
 
         switch (event.type()) {
@@ -1038,6 +1166,8 @@ public final class CallsController implements AutoCloseable {
                 activeCallId = eventCallId;
 
                 enter(CallState.INCOMING_RINGING);
+                if (payload.has("groupId") && payload.get("groupId").getAsLong() > 0)
+                    beginMeeting(payload.get("groupId").getAsLong());
 
                 if (remoteUser == null && client.isConnected()) {
                     refreshUsers();
@@ -1188,6 +1318,7 @@ public final class CallsController implements AutoCloseable {
         endTitle = null;
         endDetail = null;
 
+        started = java.time.LocalDateTime.now();
         remoteUserId = userId;
         remoteUser = user;
         activeCallType = type;
@@ -1212,6 +1343,13 @@ public final class CallsController implements AutoCloseable {
      * conservées pour la carte de fin.
      */
     private void teardownCall() {
+        meetingId = 0;
+        meetingRequest++;
+        meetingMessages.getItems().clear();
+        meetingInput.clear();
+        meetingParticipants.getChildren().clear();
+        setShown(meetingHeader, false);
+        setShown(meetingChat, false);
 
         WebRtcClient oldClient = webRtcClient;
         webRtcClient = null;
@@ -1242,6 +1380,7 @@ public final class CallsController implements AutoCloseable {
 
     /** Termine l'appel et affiche la carte de fin pendant quelques secondes. */
     private void finishCall(CallState terminal, String title, String detail) {
+        remember(title);
         String finalDetail = detail;
         teardownCall();
         endTitle = title;
@@ -1306,15 +1445,81 @@ public final class CallsController implements AutoCloseable {
         renderCall();
     }
 
+    private void beginMeeting(long id) {
+        meetingId = id;
+        chatExpanded = true;
+        meetingTitle.setText("Group call");
+        toggleChat.setText("Hide chat");
+        meetingInput.setDisable(true);
+        renderLayers();
+        loadMeeting();
+    }
+
+    private void loadMeeting() {
+        long id = meetingId;
+        long request = ++meetingRequest;
+        setShown(meetingError, false);
+        client.listConversations().whenComplete((chats, error) -> onFx(() -> {
+            if (request != meetingRequest) return;
+            var group = error == null ? chats.stream().filter(c -> c.getId() == id && c.isGroup()).findFirst().orElse(null) : null;
+            if (group == null) {
+                meetingInput.setDisable(true);
+                meetingMessages.getItems().clear();
+                meetingError.setText("Group chat unavailable");
+                setShown(meetingError, true);
+                return;
+            }
+            meetingTitle.setText(group.getTitle());
+            client.listMessages(id).whenComplete((history, failure) -> onFx(() -> {
+                if (request != meetingRequest) return;
+                if (failure != null) { meetingError.setText(rootMessage(failure)); setShown(meetingError, true); return; }
+                var merged = new java.util.TreeMap<Long, com.whatsapp.model.Message>();
+                history.forEach(m -> merged.put(m.getId(), m));
+                meetingMessages.getItems().forEach(m -> merged.put(m.getId(), m));
+                meetingMessages.getItems().setAll(merged.values());
+                if (!merged.isEmpty()) meetingMessages.scrollTo(merged.size()-1);
+                meetingInput.setDisable(false);
+            }));
+        }));
+    }
+
+    private void appendMeeting(com.whatsapp.model.Message msg) {
+        if (meetingId != msg.getConversationId() || meetingMessages.getItems().stream().anyMatch(m -> m.getId() == msg.getId())) return;
+        meetingMessages.getItems().add(msg);
+        meetingMessages.scrollTo(msg);
+    }
+
+    @FXML private void toggleMeetingChat() {
+        chatExpanded = !chatExpanded;
+        toggleChat.setText(chatExpanded ? "Hide chat" : "Show chat");
+        renderLayers();
+    }
+
+    @FXML private void sendMeetingMessage() {
+        if (meetingId == 0 || meetingInput.isDisabled() || meetingInput.getText().isBlank()) return;
+        long id = meetingId;
+        meetingInput.setDisable(true);
+        client.sendMessage(id, meetingInput.getText()).whenComplete((msg, failure) -> onFx(() -> {
+            if (meetingId != id) return;
+            meetingInput.setDisable(false);
+            setShown(meetingError, failure != null);
+            if (failure != null) { meetingError.setText(rootMessage(failure)); return; }
+            appendMeeting(msg);
+            meetingInput.clear();
+            meetingInput.requestFocus();
+        }));
+    }
+
     private void renderLayers() {
 
         boolean inCall = state != CallState.IDLE;
-        boolean changed = callLayer.isVisible() != inCall;
+        boolean changed = callWorkspace.isVisible() != inCall;
+        setShown(meetingHeader, meetingId > 0);
+        setShown(meetingChat, meetingId > 0 && chatExpanded);
 
         lobbyLayer.setVisible(!inCall);
         lobbyLayer.setManaged(!inCall);
-        callLayer.setVisible(inCall);
-        callLayer.setManaged(inCall);
+        setShown(callWorkspace, inCall);
 
         if (changed) {
             Motion.fadeIn(inCall ? callLayer : lobbyLayer);
@@ -1378,6 +1583,12 @@ public final class CallsController implements AutoCloseable {
         localPip.setVisible(pip);
 
         boolean cameraOff = !localCameraAvailable || !cameraEnabled;
+        if (meetingId > 0 && session.getCurrentUser() != null) {
+            String local = mediaReady ? (micEnabled ? "Mic on" : "Muted") + (video ? cameraOff ? " · Camera off" : " · Camera on" : "") : "Connecting";
+            meetingParticipants.getChildren().setAll(
+                    new Label("You · " + local, Avatars.create(session.getCurrentUser().getFullName(), "avatar-sm")),
+                    new Label(name + " · " + (flowing ? "Video" : statusText()), Avatars.create(name, "avatar-sm")));
+        }
         localOffCard.setVisible(cameraOff);
         localOffLabel.setText(localCameraAvailable ? "Caméra coupée" : "Caméra indisponible");
         updateLocalAvatar();
@@ -1394,6 +1605,7 @@ public final class CallsController implements AutoCloseable {
 
         setShown(incomingControls, ringingIn);
         setShown(activeControls, live);
+        setShown(minimize, live);
         setShown(endedControls, terminal);
 
         acceptCallButton.setDisable(answering);
@@ -1668,6 +1880,7 @@ public final class CallsController implements AutoCloseable {
 
         ContactCell() {
 
+            root.prefWidthProperty().bind(contactList.widthProperty().subtract(24));
             root.getStyleClass().add("conversation-cell");
             root.setAlignment(Pos.CENTER_LEFT);
 
@@ -1680,6 +1893,7 @@ public final class CallsController implements AutoCloseable {
 
             VBox text = new VBox(3, nameLabel, metaRow);
             text.setAlignment(Pos.CENTER_LEFT);
+            text.setMinWidth(0);
 
             Region spacer = new Region();
             HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -1688,6 +1902,8 @@ public final class CallsController implements AutoCloseable {
             videoButton.getStyleClass().addAll("icon-button", "call-contact-action");
             setIcon(audioButton, "mdi2p-phone");
             setIcon(videoButton, "mdi2v-video");
+            audioButton.setAccessibleText("Appel audio");
+            videoButton.setAccessibleText("Appel vidéo");
             audioButton.setTooltip(new Tooltip("Appel audio"));
             videoButton.setTooltip(new Tooltip("Appel vidéo"));
 

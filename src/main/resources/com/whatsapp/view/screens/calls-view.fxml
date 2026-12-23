@@ -2,8 +2,10 @@
 
 <?import dev.onvoid.webrtc.client.javafx.VideoView?>
 <?import javafx.geometry.Insets?>
-<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.*?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
@@ -61,7 +63,8 @@
         </top>
 
         <center>
-            <VBox spacing="12" styleClass="calls-lobby-body">
+            <HBox spacing="16" alignment="TOP_CENTER">
+            <VBox spacing="12" styleClass="calls-lobby-body" minWidth="340" HBox.hgrow="ALWAYS">
 
                 <HBox fx:id="lobbyBanner"
                       styleClass="feedback-banner"
@@ -73,7 +76,8 @@
                            styleClass="feedback-label"/>
                 </HBox>
 
-                <Label text="Contacts" styleClass="field-label"/>
+                <Label text="Contacts" styleClass="section-title"/>
+                <TextField fx:id="callSearch" promptText="Rechercher un contact ou un appel" accessibleText="Rechercher un contact ou un appel"/>
 
                 <StackPane VBox.vgrow="ALWAYS">
                     <ListView fx:id="contactList" styleClass="call-contact-list"/>
@@ -95,16 +99,55 @@
                     </VBox>
                 </StackPane>
             </VBox>
+            <VBox spacing="12" prefWidth="348" minWidth="310" styleClass="recent-calls">
+                <Label text="Appels de cette session" styleClass="section-title"/>
+                <ComboBox fx:id="historyFilter" maxWidth="Infinity" accessibleText="Filtrer les appels"/>
+                <ListView fx:id="history" styleClass="call-contact-list" VBox.vgrow="ALWAYS"/>
+            </VBox>
+            </HBox>
         </center>
     </BorderPane>
 
     <!-- ===================================================== -->
     <!-- COUCHE 2 : SCÈNE D'APPEL                              -->
     <!-- ===================================================== -->
-    <StackPane fx:id="callLayer"
-               styleClass="call-stage"
-               visible="false"
-               managed="false">
+    <BorderPane fx:id="callWorkspace" visible="false" managed="false">
+        <top>
+            <HBox fx:id="meetingHeader" alignment="CENTER_LEFT" spacing="14" styleClass="meeting-head">
+                <Button fx:id="toggleChat" text="Hide chat" onAction="#toggleMeetingChat" styleClass="button-secondary"/>
+                <Label fx:id="meetingTitle" styleClass="section-title" minWidth="0"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Label text="Group chat  ·  1:1 media" styleClass="muted-label"/>
+            </HBox>
+        </top>
+        <left>
+            <VBox fx:id="meetingChat" spacing="10" minWidth="0" prefWidth="286" styleClass="meeting-chat">
+                <Label text="Group chat" styleClass="section-title"/>
+                <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+                    <Tab text="Messages">
+                        <VBox spacing="10">
+                            <ListView fx:id="meetingMessages" styleClass="message-list" VBox.vgrow="ALWAYS"/>
+                            <Label fx:id="meetingError" visible="false" managed="false" wrapText="true"/>
+                            <HBox spacing="6">
+                                <TextField fx:id="meetingInput" accessibleText="Message the entire group" promptText="Message everyone…" minWidth="0" onAction="#sendMeetingMessage" HBox.hgrow="ALWAYS"/>
+                                <Button fx:id="meetingSend" onAction="#sendMeetingMessage" styleClass="send-icon-button" accessibleText="Send to group">
+                                    <graphic><FontIcon iconLiteral="mdi2s-send"/></graphic>
+                                    <tooltip><Tooltip text="Send to group"/></tooltip>
+                                </Button>
+                            </HBox>
+                        </VBox>
+                    </Tab>
+                    <Tab text="Participants">
+                        <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                            <VBox fx:id="meetingParticipants" spacing="14"/>
+                        </ScrollPane>
+                    </Tab>
+                </TabPane>
+            </VBox>
+        </left>
+        <center>
+    <StackPane fx:id="callLayer" minWidth="0"
+               styleClass="call-stage">
 
         <!-- Vidéo distante (appel vidéo, une fois le média démarré) -->
         <StackPane fx:id="remoteVideoPane"
@@ -231,6 +274,9 @@
         </StackPane>
 
         <!-- Bandeaux et commandes -->
+        <Button fx:id="minimize" text="Réduire" styleClass="button-secondary" StackPane.alignment="TOP_RIGHT">
+            <StackPane.margin><Insets top="20" right="20"/></StackPane.margin>
+        </Button>
         <VBox fx:id="bottomDock"
               alignment="BOTTOM_CENTER"
               spacing="16"
@@ -308,6 +354,7 @@
             </HBox>
         </VBox>
     </StackPane>
-
+        </center>
+    </BorderPane>
 </StackPane>
 

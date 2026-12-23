@@ -26,6 +26,10 @@ public class SidebarController implements AutoCloseable {
     @FXML private Button callsButton;
     @FXML private Button groupsButton;
     @FXML private Button profileButton;
+
+    @FXML private void showSettings() {
+        navigationHandler.accept("settings");
+    }
     @FXML private StackPane avatarContainer;
     @FXML private FontIcon avatarFallback;
 
@@ -35,6 +39,7 @@ public class SidebarController implements AutoCloseable {
 
     @FXML
     private void initialize() {
+        com.whatsapp.ui.Motion.pressFeedback(homeButton, messagesButton, callsButton, groupsButton, profileButton);
         setActive(homeButton);
         ChatSession.getInstance().currentUserProperty().addListener(userListener);
         renderAvatar(ChatSession.getInstance().getCurrentUser());

@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 public class LoginController {
 
     @FXML private ScrollPane scrollPane;
+    @FXML private VBox intro;
     @FXML private VBox scrollContent;
     @FXML private TextField identifierField;
     @FXML private PasswordField passwordField;
@@ -44,6 +45,8 @@ public class LoginController {
 
     @FXML
     private void initialize() {
+        intro.visibleProperty().bind(scrollPane.widthProperty().greaterThanOrEqualTo(960));
+        intro.managedProperty().bind(intro.visibleProperty());
         visiblePasswordField.textProperty().bindBidirectional(passwordField.textProperty());
         submitButton.setDefaultButton(true);
         scrollPane.viewportBoundsProperty().addListener((o, old, bounds) ->
