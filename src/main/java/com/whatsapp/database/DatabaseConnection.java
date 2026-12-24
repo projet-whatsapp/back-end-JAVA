@@ -30,7 +30,7 @@ public class DatabaseConnection {
         return DriverManager.getConnection(
                 setting("whatsapp.db.url", "WHATSAPP_DB_URL", "jdbc:mysql://127.0.0.1:3306/app_whatsapp"),
                 setting("whatsapp.db.user", "WHATSAPP_DB_USER", "root"),
-                setting("whatsapp.db.password", "WHATSAPP_DB_PASSWORD", "5898"));
+                setting("whatsapp.db.password", "WHATSAPP_DB_PASSWORD", ""));
     }
 
     /** Kept for the existing connection test and callers. Never returns null. */
