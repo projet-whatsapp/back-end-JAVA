@@ -111,4 +111,39 @@ class CallManagerTest {
         assertEquals(CallRoom.CallStatus.ENDED, room.getStatus());
         assertNull(manager.getCall(room.getCallId()));
     }
+
+    @Test
+    void creatorLeavingAGroupCallDoesNotEndItForTheOthers() {
+        CallManager manager = new CallManager();
+        CallRoom room = manager.createGroupCall(10, 99, CallRoom.CallType.VIDEO, Set.of(20L, 30L));
+        manager.join(room.getCallId(), 20);
+        assertEquals(Set.of(10L, 20L), manager.join(room.getCallId(), 30).peers());
+
+        assertFalse(manager.leave(room.getCallId(), 10).ended());
+        assertFalse(manager.isUserBusy(10));
+        assertFalse(manager.leave(room.getCallId(), 20).ended());
+        assertTrue(manager.leave(room.getCallId(), 30).ended());
+        assertNull(manager.getCall(room.getCallId()));
+    }
+
+    @Test
+    void groupCallEndsWhenEveryInviteeDeclines() {
+        CallManager manager = new CallManager();
+        CallRoom room = manager.createGroupCall(10, 99, CallRoom.CallType.AUDIO, Set.of(20L, 30L));
+        assertFalse(manager.decline(room.getCallId(), 20).ended());
+        CallManager.Outcome last = manager.decline(room.getCallId(), 30);
+        assertTrue(last.ended());
+        assertEquals(Set.of(10L), last.recipients());
+        assertFalse(manager.isUserBusy(10));
+    }
+
+    @Test
+    void cancellingAGroupCallBeforeAnyAnswerFreesEveryInvitee() {
+        CallManager manager = new CallManager();
+        CallRoom room = manager.createGroupCall(10, 99, CallRoom.CallType.AUDIO, Set.of(20L, 30L));
+        CallManager.Outcome outcome = manager.leave(room.getCallId(), 10);
+        assertTrue(outcome.ended());
+        assertEquals(Set.of(20L, 30L), outcome.recipients());
+        assertFalse(manager.isUserBusy(20));
+    }
 }

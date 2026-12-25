@@ -179,7 +179,7 @@ public class MainViewController implements AutoCloseable {
             }
 
             if (loadedController instanceof GroupsController groups) {
-                groups.setGroupCall(this::callMember);
+                groups.setGroupCall(this::callGroup);
                 groups.onOpen(id -> {
                     sidebarController.selectSection("messages");
                     showScreen("messages");
@@ -187,7 +187,7 @@ public class MainViewController implements AutoCloseable {
                 });
             }
             if (loadedController instanceof MessagesController messages) {
-                messages.setGroupCall(this::callMember);
+                messages.setGroupCall(this::callGroup);
                 messages.setGroupManager(chat -> {
                     navigateFromContent("groups");
                     ((GroupsController) controllers.get("groups")).edit(chat);
@@ -238,21 +238,11 @@ public class MainViewController implements AutoCloseable {
         }
     }
 
-    private void callMember(com.whatsapp.model.Conversation group, String type) {
-        var current = ChatSession.getInstance().getCurrentUser();
-        if (current == null) return;
-        var members = group.getParticipants().stream().filter(u -> u.getId() != current.getId()).toList();
-        if (members.isEmpty()) return;
-        var labels = members.stream().map(u -> u.getFullName() + "  @" + u.getUsername()).toList();
-        var picker = new javafx.scene.control.ChoiceDialog<>(labels.getFirst(), labels);
-        picker.initOwner(appShell.getScene().getWindow());
-        picker.setTitle(group.getTitle());
-        picker.setHeaderText("Call one member with shared group chat");
-        picker.setContentText("Invite");
-        picker.showAndWait().ifPresent(label -> {
+    private void callGroup(com.whatsapp.model.Conversation group, String type) {
+        if (controllers.get("calls") instanceof CallsController calls) {
             navigateFromContent("calls");
-            ((CallsController) controllers.get("calls")).startCall(members.get(labels.indexOf(label)), type, group.getId());
-        });
+            calls.startGroupCall(group, type);
+        }
     }
 
     private void navigateFromContent(String target) {

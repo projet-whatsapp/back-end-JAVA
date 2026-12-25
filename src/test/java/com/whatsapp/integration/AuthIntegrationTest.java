@@ -230,7 +230,7 @@ class AuthIntegrationTest {
         c.addEventListener(e -> { if ("MESSAGE_DELETED".equals(e.type())) thirdEvents.add(e.payload().getAsJsonObject().get("messageId").getAsLong()); });
         var invite = new CompletableFuture<Long>();
         b.addEventListener(e -> { if ("INCOMING_CALL".equals(e.type())) invite.complete(e.payload().getAsJsonObject().get("groupId").getAsLong()); });
-        var call = await(a.startCall(bob, "VIDEO", group));
+        var call = await(a.startGroupCall(group, "VIDEO"));
         assertEquals(group, await(invite));
         String callId = call.get("callId").getAsString();
         await(b.acceptCall(callId));

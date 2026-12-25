@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.nio.file.Files;
+
 public class ClientHandler implements Runnable, AutoCloseable {
 
     /** SCRUM-20: empêche une connexion de remplir le disque avec des uploads partiels parallèles. */
@@ -227,30 +229,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
             if (disconnectedUserId != null
                     && !clientManager.hasOtherSession(this, disconnectedUserId)) {
 
-                List<CallRoom> affectedCalls =
-                        callManager.getCallsForUser(disconnectedUserId);
-
-                callManager.removeUserFromAllCalls(disconnectedUserId);
-
-                for (CallRoom room : affectedCalls) {
-
-                    String eventType =
-                            room.getStatus() == CallRoom.CallStatus.ENDED
-                                    ? "CALL_ENDED"
-                                    : "CALL_PARTICIPANT_LEFT";
-
-                    Map<String, Object> eventPayload = Map.of(
-                            "callId", room.getCallId(),
-                            "userId", disconnectedUserId
-                    );
-
-                    notifyParticipants(
-                            room,
-                            eventType,
-                            eventPayload,
-                            disconnectedUserId
-                    );
-                }
+                leaveAllCalls(disconnectedUserId);
             }
 
             close();
@@ -432,28 +411,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
         // SCRUM-20: les uploads partiels appartiennent à l'utilisateur qui part.
         abortAllUploads();
 
-        List<CallRoom> affectedCalls =
-                callManager.getCallsForUser(loggedUserId);
-
-        callManager.removeUserFromAllCalls(loggedUserId);
-
-        for (CallRoom room : affectedCalls) {
-
-            String eventType =
-                    room.getStatus() == CallRoom.CallStatus.ENDED
-                            ? "CALL_ENDED"
-                            : "CALL_PARTICIPANT_LEFT";
-
-            notifyParticipants(
-                    room,
-                    eventType,
-                    Map.of(
-                            "callId", room.getCallId(),
-                            "userId", loggedUserId
-                    ),
-                    loggedUserId
-            );
-        }
+        leaveAllCalls(loggedUserId);
 
         authenticatedUser = null;
 
@@ -694,13 +652,42 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
                 // ---------------- appels (inchangé) ----------------
 
-                case "START_CALL" ->
-                        startCall(
-                                requireUser(),
-                                requiredLong(payload, "receiverId"),
-                                parseCallType(requiredString(payload, "callType")),
-                                payload.has("groupId") ? payload.get("groupId").getAsLong() : 0
+                case "START_CALL" -> {
+                    long receiverId = payload.has("receiverId")
+                            ? payload.get("receiverId").getAsLong()
+                            : 0;
+
+                    long groupId = payload.has("groupId")
+                            ? payload.get("groupId").getAsLong()
+                            : 0;
+
+                    // Appel de groupe : receiverId doit être égal à 0.
+                    if (groupId > 0 && receiverId != 0) {
+                        throw new IllegalArgumentException(
+                                "Invalid receiver for group call."
                         );
+                    }
+
+                    // Appel individuel : receiverId doit être positif.
+                    if (groupId == 0 && receiverId <= 0) {
+                        throw new IllegalArgumentException(
+                                "Invalid receiver id."
+                        );
+                    }
+
+                    if (groupId < 0) {
+                        throw new IllegalArgumentException(
+                                "Invalid group id."
+                        );
+                    }
+
+                    yield startCall(
+                            requireUser(),
+                            receiverId,
+                            parseCallType(requiredString(payload, "callType")),
+                            groupId
+                    );
+                }
 
                 case "ACCEPT_CALL" ->
                         acceptCall(
@@ -826,8 +813,6 @@ public class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
-
-
     private Message sendChatMessage(
             long senderId,
             long conversationId,
@@ -876,6 +861,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         return message;
     }
+
     private Message sendAttachment(
             long senderId,
             JsonObject payload
@@ -933,6 +919,7 @@ public class ClientHandler implements Runnable, AutoCloseable {
 
         return message;
     }
+
     // =========================================================
     // SCRUM-20 : MESSAGES VOCAUX
     // =========================================================
@@ -1201,11 +1188,96 @@ public class ClientHandler implements Runnable, AutoCloseable {
             CallRoom.CallType callType,
             long groupId
     ) throws SQLException {
-        // WebRTC supports a single remote stream. Carry the shared chat context on that call.
-        if (groupId != 0 && repository.listConversations(callerId).stream().noneMatch(chat ->
-                chat.getId() == groupId && chat.isGroup() && chat.getParticipants().stream()
-                        .anyMatch(user -> user.getId() == receiverId)))
-            throw new IllegalArgumentException("Both call participants must belong to the group.");
+
+        // CAS 1 : démarrage d'une réunion de groupe
+        if (groupId > 0) {
+
+            // Vérifier que l'appelant appartient au groupe.
+            var group = repository.listConversations(callerId).stream()
+                    .filter(chat -> chat.getId() == groupId && chat.isGroup())
+                    .findFirst()
+                    .orElseThrow(() ->
+                            new IllegalArgumentException(
+                                    "You are not a member of this group."
+                            )
+                    );
+
+            // Récupérer les membres connectés et disponibles.
+            Set<Long> invitees = new LinkedHashSet<>();
+
+            for (User member : group.getParticipants()) {
+
+                long memberId = member.getId();
+
+                if (memberId != callerId
+                        && clientManager.isOnline(memberId)
+                        && !callManager.isUserBusy(memberId)) {
+
+                    invitees.add(memberId);
+                }
+            }
+
+            if (invitees.isEmpty()) {
+                throw new IllegalStateException(
+                        "No group member is currently available for the meeting."
+                );
+            }
+
+            // Créer une seule salle pour tous les participants.
+            CallRoom room = callManager.createGroupCall(
+                    callerId,
+                    groupId,
+                    callType,
+                    invitees
+            );
+
+            Map<String, Object> invitation = Map.of(
+                    "callId", room.getCallId(),
+                    "callerId", callerId,
+                    "groupId", groupId,
+                    "callType", room.getCallType().name(),
+                    "status", room.getStatus().name()
+            );
+
+            // Envoyer une invitation à chaque membre disponible.
+            int deliveredCount = 0;
+
+            for (Long inviteeId : invitees) {
+
+                boolean delivered = clientManager.sendToUser(
+                        inviteeId,
+                        Envelope.event("INCOMING_CALL", invitation)
+                );
+
+                if (delivered) {
+                    deliveredCount++;
+                } else {
+                    // Le membre s'est déconnecté entre-temps.
+                    callManager.rejectCall(room.getCallId(), inviteeId);
+                }
+            }
+
+            if (deliveredCount == 0) {
+                // Le dernier refus ci-dessus a pu déjà fermer la salle.
+                if (callManager.getCall(room.getCallId()) != null) {
+                    callManager.endCall(room.getCallId(), callerId);
+                }
+
+                throw new IllegalStateException(
+                        "No invitation could be delivered."
+                );
+            }
+
+            return Map.of(
+                    "callId", room.getCallId(),
+                    "callType", room.getCallType().name(),
+                    "status", room.getStatus().name(),
+                    "groupId", groupId,
+                    "invitedCount", deliveredCount
+            );
+        }
+
+        // CAS 2 : appel individuel (fonctionnement existant)
 
         if (!clientManager.isOnline(receiverId)) {
             throw new IllegalStateException("The user is offline.");
@@ -1257,23 +1329,22 @@ public class ClientHandler implements Runnable, AutoCloseable {
             String callId
     ) {
 
-        CallRoom room = callManager.acceptCall(callId, userId);
+        CallManager.Outcome outcome = callManager.join(callId, userId);
 
-        Map<String, Object> payload = Map.of(
-                "callId", callId,
-                "userId", userId
-        );
-
-        notifyParticipants(
-                room,
+        notifyUsers(
+                outcome.recipients(),
                 "CALL_ACCEPTED",
-                payload,
-                userId
+                Map.of(
+                        "callId", callId,
+                        "userId", userId
+                )
         );
 
+        // "participants" : membres déjà présents, auxquels le nouveau venu se connecte.
         return Map.of(
                 "callId", callId,
-                "status", room.getStatus().name()
+                "status", outcome.room().getStatus().name(),
+                "participants", outcome.peers()
         );
     }
 
@@ -1282,24 +1353,22 @@ public class ClientHandler implements Runnable, AutoCloseable {
             String callId
     ) {
 
-        CallRoom room = callManager.rejectCall(callId, userId);
+        CallManager.Outcome outcome = callManager.decline(callId, userId);
+        String status = outcome.room().getStatus().name();
 
-        Map<String, Object> payload = Map.of(
-                "callId", callId,
-                "userId", userId,
-                "status", room.getStatus().name()
-        );
-
-        notifyParticipants(
-                room,
+        notifyUsers(
+                outcome.recipients(),
                 "CALL_REJECTED",
-                payload,
-                userId
+                Map.of(
+                        "callId", callId,
+                        "userId", userId,
+                        "status", status
+                )
         );
 
         return Map.of(
                 "callId", callId,
-                "status", room.getStatus().name()
+                "status", status
         );
     }
 
@@ -1308,34 +1377,30 @@ public class ClientHandler implements Runnable, AutoCloseable {
             String callId
     ) {
 
-        CallRoom room = callManager.getCall(callId);
-
-        if (room == null) {
-            throw new IllegalArgumentException("Call not found.");
-        }
-
-        boolean groupCall = room.getGroupId() != null;
-
-        callManager.endCall(callId, userId);
-
-        String eventType =
-                groupCall && userId != room.getCreatorId()
-                        ? "CALL_PARTICIPANT_LEFT"
-                        : "CALL_ENDED";
-
-        notifyParticipants(
-                room,
-                eventType,
-                Map.of(
-                        "callId", callId,
-                        "userId", userId
-                ),
-                userId
-        );
+        CallManager.Outcome outcome = callManager.leave(callId, userId);
+        notifyDeparture(outcome, userId);
 
         return Map.of(
                 "callId", callId,
-                "status", room.getStatus().name()
+                "status", outcome.room().getStatus().name()
+        );
+    }
+
+    /** Déconnexion ou déconnexion volontaire : quitter tous les appels en cours. */
+    private void leaveAllCalls(long departedUserId) {
+        for (CallManager.Outcome outcome : callManager.removeUserFromAllCalls(departedUserId)) {
+            notifyDeparture(outcome, departedUserId);
+        }
+    }
+
+    private void notifyDeparture(CallManager.Outcome outcome, long departedUserId) {
+        notifyUsers(
+                outcome.recipients(),
+                outcome.ended() ? "CALL_ENDED" : "CALL_PARTICIPANT_LEFT",
+                Map.of(
+                        "callId", outcome.room().getCallId(),
+                        "userId", departedUserId
+                )
         );
     }
 
@@ -1381,20 +1446,16 @@ public class ClientHandler implements Runnable, AutoCloseable {
         }
     }
 
-    private void notifyParticipants(
-            CallRoom room,
+    private void notifyUsers(
+            Set<Long> recipients,
             String eventType,
-            Map<String, Object> payload,
-            long excludedUserId
+            Map<String, Object> payload
     ) {
 
         Envelope event = Envelope.event(eventType, payload);
 
-        for (Long participantId : room.getParticipants()) {
-
-            if (participantId != excludedUserId) {
-                clientManager.sendToUser(participantId, event);
-            }
+        for (Long recipientId : recipients) {
+            clientManager.sendToUser(recipientId, event);
         }
     }
 

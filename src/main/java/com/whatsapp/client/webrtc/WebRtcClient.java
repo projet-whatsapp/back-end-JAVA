@@ -17,21 +17,32 @@ import dev.onvoid.webrtc.client.javafx.VideoView;
 import javafx.application.Platform;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 
 /**
- * WebRTC client for one-to-one audio and video calls.
- * All methods that create or operate on native WebRTC objects are invoked by
- * CallsController on its dedicated WebRTC executor, never on the JavaFX thread.
+ * Session média WebRTC d'un utilisateur, pour un appel individuel ou de groupe (Mesh).
  *
- * Les écouteurs ajoutés pour l'interface (état du peer, vidéo distante,
- * erreurs) sont toujours appelés sur le thread JavaFX.
+ * <p>Un seul runtime, un seul microphone et une seule caméra ; un {@link Peer} par
+ * participant distant. Un appel individuel est simplement un Mesh à un seul peer.
+ *
+ * <p>start, addPeer, removePeer, receiveSignal et close sont appelés par CallsController
+ * sur son exécuteur WebRTC dédié, jamais sur le thread JavaFX. Les événements d'état,
+ * de vidéo et d'erreur sont livrés sur le thread JavaFX.
  */
 public final class WebRtcClient implements AutoCloseable {
 
     public record OutgoingSignal(String signalType, String signalData) { }
+
+    /** Événements de la session ; {@code peerId} est l'identifiant de l'utilisateur distant. */
+    public interface Listener {
+        void onSignal(long peerId, OutgoingSignal signal);
+        void onPeerState(long peerId, PeerState state);
+        void onRemoteVideo(long peerId, boolean flowing);
+        void onError(String message);
+    }
 
     /** Microphone indisponible (permission refusée, périphérique absent...). */
     public static final class MediaDeviceException extends RuntimeException {
@@ -40,196 +51,152 @@ public final class WebRtcClient implements AutoCloseable {
         }
     }
 
-    private volatile WebRtc runtime;
-    private volatile Peer peer;
-
     private final VideoView localVideoView;
-    private final VideoView remoteVideoView;
-    private final Consumer<OutgoingSignal> signalSender;
-    private final Consumer<String> statusListener;
+    private final Listener listener;
+    private final Map<Long, Peer> peers = new ConcurrentHashMap<>();
 
-    private volatile Consumer<String> errorListener;
-    private volatile Consumer<PeerState> stateListener;
-    private volatile Consumer<Boolean> remoteVideoListener;
-
+    private volatile WebRtc runtime;
     private volatile LocalCamera localCamera;
     private volatile LocalTrack microphoneTrack;
+    private volatile boolean videoCall;
     private volatile boolean closed;
-    private volatile boolean localVideoAvailable;
 
-    private final AtomicBoolean remoteFrameSeen = new AtomicBoolean(false);
-
-    public WebRtcClient(
-            VideoView localVideoView,
-            VideoView remoteVideoView,
-            Consumer<OutgoingSignal> signalSender,
-            Consumer<String> statusListener
-    ) {
+    public WebRtcClient(VideoView localVideoView, Listener listener) {
         this.localVideoView = Objects.requireNonNull(localVideoView);
-        this.remoteVideoView = Objects.requireNonNull(remoteVideoView);
-        this.signalSender = Objects.requireNonNull(signalSender);
-        this.statusListener = Objects.requireNonNull(statusListener);
+        this.listener = Objects.requireNonNull(listener);
     }
 
-    // ---------------------------------------------------------
-    // ÉCOUTEURS POUR L'INTERFACE (à enregistrer avant start())
-    // ---------------------------------------------------------
-
-    /** Erreurs WebRTC à afficher à l'utilisateur. Sans écouteur : statusListener. */
-    public void setErrorListener(Consumer<String> listener) {
-        this.errorListener = listener;
-    }
-
-    /** Changements d'état réels de la connexion média (PeerState). */
-    public void setStateListener(Consumer<PeerState> listener) {
-        this.stateListener = listener;
-    }
-
-    /**
-     * true quand des images distantes arrivent réellement (première image
-     * décodée ou piste démutée), false quand la piste distante est mutée.
-     */
-    public void setRemoteVideoListener(Consumer<Boolean> listener) {
-        this.remoteVideoListener = listener;
-    }
-
-    /**
-     * Starts a new media session.
-     * Exactly one peer must be polite: the callee is created with polite=true.
-     */
-    public synchronized void start(boolean videoCall, boolean polite) {
+    /** Ouvre le runtime et les périphériques locaux (une seule fois par appel). */
+    public synchronized void start(boolean video) {
         if (closed) {
             throw new IllegalStateException("WebRTC client is already closed");
         }
-        if (runtime != null || peer != null) {
+        if (runtime != null) {
             throw new IllegalStateException("A WebRTC session is already running");
         }
+        videoCall = video;
 
         try {
             // AudioDeviceModule / COM initialization must stay off JavaFX's STA thread.
             runtime = WebRtc.builder()
                     .eventExecutor(Platform::runLater)
-                    .errorHandler(error -> reportError(
-                            "Erreur WebRTC : " + rootMessage(error)))
+                    .errorHandler(error -> reportError("Erreur WebRTC : " + rootMessage(error)))
                     .build();
 
-            /*
-             * Open the camera before creating the peer. If Windows refuses a
-             * second process/window access to the physical camera, we know that
-             * this peer must explicitly request a receive-only video transceiver.
-             * The default camera capabilities are preferred over hard-coded
-             * 640x480@20 constraints, which may not be supported by every driver.
-             */
-            LocalCamera camera = null;
-            if (videoCall) {
+            // La caméra par défaut est préférée à une résolution imposée, que certains
+            // pilotes refusent. Sans caméra, l'appel vidéo reste possible en réception.
+            if (video) {
                 try {
-                    camera = runtime.media().camera();
-                    localCamera = camera;
-                    localVideoAvailable = true;
+                    localCamera = runtime.media().camera();
                 } catch (RuntimeException cameraError) {
-                    localCamera = null;
-                    localVideoAvailable = false;
                     System.err.println("[WebRTC] Caméra locale indisponible : "
                             + rootMessage(cameraError));
                 }
             }
 
-            var peerOptions = PeerOptions.builder()
-                    .iceServer("stun:stun.l.google.com:19302")
-                    .polite(polite)
-                    .signaling(this::sendSignal);
-
-            // Without a local camera track, explicitly negotiate incoming video.
-            if (videoCall && camera == null) {
-                peerOptions.receive(MediaKind.VIDEO);
-            }
-
-            peer = runtime.createPeer(peerOptions.build());
-
-            // Register handlers before adding local tracks / triggering negotiation.
-            peer.onTrack(track -> {
-                if (track.isVideo()) {
-                    // Le VideoView reste le consommateur des images ; on observe
-                    // seulement l'arrivée de la première image réelle.
-                    track.asVideo().onFrame(frame -> {
-                        remoteVideoView.accept(frame);
-                        if (remoteFrameSeen.compareAndSet(false, true)) {
-                            notifyRemoteVideo(true);
-                        }
-                    });
-                    track.onMute(muted -> notifyRemoteVideo(!muted));
-                    remoteVideoView.setVisible(true);
-                    statusListener.accept("Piste vidéo distante reçue.");
-                }
-            });
-
-            peer.onStateChange(state -> {
-                statusListener.accept("Connexion média : " + state);
-                if (state == PeerState.FAILED) {
-                    System.err.println("[WebRTC] Peer connection state FAILED");
-                }
-                Consumer<PeerState> listener = stateListener;
-                if (listener != null) {
-                    Platform.runLater(() -> listener.accept(state));
-                }
-            });
-
-            peer.onError(error -> {
-                System.err.println("[WebRTC] Peer error: " + error);
-                reportError("Erreur de négociation WebRTC : " + rootMessage(error));
-            });
-
-            // Microphone is used for audio-only and audio/video calls.
-            LocalTrack microphone;
             try {
-                microphone = runtime.media().microphone();
+                microphoneTrack = runtime.media().microphone();
             } catch (RuntimeException micError) {
                 throw new MediaDeviceException(
                         "Microphone indisponible : " + rootMessage(micError), micError);
             }
-            microphoneTrack = microphone;
-            peer.addTrack(microphone);
 
-            if (camera != null) {
-                peer.addTrack(camera);
-                LocalCamera cameraForView = camera;
-                Platform.runLater(() -> {
-                    if (!closed && localCamera == cameraForView) {
-                        localVideoView.setVisible(true);
-                        cameraForView.onFrame(localVideoView);
-                    }
-                });
-            } else {
-                Platform.runLater(() -> localVideoView.setVisible(false));
-                if (videoCall) {
-                    statusListener.accept(
-                            "Webcam indisponible sur cette fenêtre. "
-                                    + "Réception vidéo distante activée."
-                    );
+            LocalCamera camera = localCamera;
+            Platform.runLater(() -> {
+                if (!closed && camera != null && localCamera == camera) {
+                    localVideoView.setVisible(true);
+                    camera.onFrame(localVideoView);
                 }
-            }
-
-            statusListener.accept(videoCall
-                    ? (localVideoAvailable
-                    ? "WebRTC vidéo initialisé. Établissement de la connexion..."
-                    : "WebRTC initialisé en réception vidéo seule.")
-                    : "WebRTC audio initialisé. Établissement de la connexion...");
+            });
 
         } catch (Throwable error) {
             close();
             if (error instanceof MediaDeviceException deviceError) {
                 throw deviceError;
             }
-            throw new IllegalStateException(
-                    "Impossible d'initialiser le moteur WebRTC", error);
+            throw new IllegalStateException("Impossible d'initialiser le moteur WebRTC", error);
+        }
+    }
+
+    /**
+     * Crée la connexion vers un participant et y ajoute les pistes locales partagées.
+     * Dans chaque paire, exactement un côté est « polite » : le dernier arrivé.
+     */
+    public synchronized void addPeer(long peerId, boolean polite, VideoView remoteView) {
+        Objects.requireNonNull(remoteView);
+        WebRtc current = runtime;
+        if (closed || current == null) {
+            throw new IllegalStateException("WebRTC session is not started");
+        }
+        if (peers.containsKey(peerId)) {
+            return;
+        }
+
+        var options = PeerOptions.builder()
+                .iceServer("stun:stun.l.google.com:19302")
+                .polite(polite)
+                .signaling(message -> sendSignal(peerId, message));
+
+        // Without a local camera track, explicitly negotiate incoming video.
+        if (videoCall && localCamera == null) {
+            options.receive(MediaKind.VIDEO);
+        }
+
+        Peer peer = current.createPeer(options.build());
+        peers.put(peerId, peer);
+        AtomicBoolean frameSeen = new AtomicBoolean();
+
+        try {
+            // Register handlers before adding local tracks / triggering negotiation.
+            peer.onTrack(track -> {
+                if (!track.isVideo()) {
+                    return;
+                }
+                track.asVideo().onFrame(frame -> {
+                    if (peers.get(peerId) != peer) {
+                        return;
+                    }
+                    remoteView.accept(frame);
+                    if (frameSeen.compareAndSet(false, true)) {
+                        notifyRemoteVideo(peerId, peer, true);
+                    }
+                });
+                track.onMute(muted -> notifyRemoteVideo(peerId, peer, !muted));
+            });
+
+            peer.onStateChange(state -> Platform.runLater(() -> {
+                if (!closed && peers.get(peerId) == peer) {
+                    listener.onPeerState(peerId, state);
+                }
+            }));
+
+            peer.onError(error -> {
+                System.err.println("[WebRTC] Peer " + peerId + " error: " + error);
+                reportError("Erreur de négociation WebRTC : " + rootMessage(error));
+            });
+
+            peer.addTrack(microphoneTrack);
+            if (localCamera != null) {
+                peer.addTrack(localCamera);
+            }
+        } catch (RuntimeException error) {
+            removePeer(peerId);
+            throw error;
+        }
+    }
+
+    /** Ferme la connexion d'un participant ; les pistes locales restent ouvertes. */
+    public synchronized void removePeer(long peerId) {
+        Peer peer = peers.remove(peerId);
+        if (peer != null) {
+            peer.closeAsync();
         }
     }
 
     // ---------------------------------------------------------
-    // COMMANDES LOCALES (micro / caméra)
+    // COMMANDES LOCALES (micro / caméra) : valent pour tous les peers
     // ---------------------------------------------------------
 
-    /** Active ou coupe l'envoi du microphone (LocalTrack.setEnabled). */
     public void setMicrophoneEnabled(boolean enabled) {
         LocalTrack track = microphoneTrack;
         if (track == null || closed) {
@@ -238,13 +205,11 @@ public final class WebRtcClient implements AutoCloseable {
         track.setEnabled(enabled);
     }
 
-    /** État réel de la piste micro locale. */
     public boolean isMicrophoneEnabled() {
         LocalTrack track = microphoneTrack;
         return track != null && track.isEnabled();
     }
 
-    /** Active ou coupe l'envoi de la caméra (LocalTrack.setEnabled). */
     public void setCameraEnabled(boolean enabled) {
         LocalCamera camera = localCamera;
         if (camera == null || closed) {
@@ -253,16 +218,9 @@ public final class WebRtcClient implements AutoCloseable {
         camera.setEnabled(enabled);
     }
 
-    /** État réel de la piste caméra locale (false si indisponible). */
     public boolean isCameraEnabled() {
         LocalCamera camera = localCamera;
         return camera != null && camera.isEnabled();
-    }
-
-    /** État courant du peer, ou null si le peer n'existe pas encore. */
-    public PeerState peerState() {
-        Peer currentPeer = peer;
-        return currentPeer == null ? null : currentPeer.state();
     }
 
     // ---------------------------------------------------------
@@ -270,37 +228,34 @@ public final class WebRtcClient implements AutoCloseable {
     // ---------------------------------------------------------
 
     /** Converts the library's SDP / ICE JSON into the server protocol type. */
-    private void sendSignal(SignalMessage message) {
+    private void sendSignal(long peerId, SignalMessage message) {
         String json = message.toJson();
         JsonObject object = JsonParser.parseString(json).getAsJsonObject();
 
-        String signalType;
-        if (object.has("type") && !object.get("type").isJsonNull()) {
-            signalType = object.get("type").getAsString()
-                    .toUpperCase(Locale.ROOT);
-        } else {
-            // ICE candidate messages have no SDP "type" property.
-            signalType = "ICE";
-        }
+        // ICE candidate messages have no SDP "type" property.
+        String signalType = object.has("type") && !object.get("type").isJsonNull()
+                ? object.get("type").getAsString().toUpperCase(Locale.ROOT)
+                : "ICE";
 
-        signalSender.accept(new OutgoingSignal(signalType, json));
+        if (!closed) {
+            listener.onSignal(peerId, new OutgoingSignal(signalType, json));
+        }
     }
 
-    /** Applies an SDP or ICE message received through the TCP signaling server. */
-    public void receiveSignal(String signalJson) {
-        Peer currentPeer = peer;
-        if (currentPeer == null || closed) {
-            throw new IllegalStateException("WebRTC peer is not initialized");
+    /** Applies an SDP or ICE message from one participant. Ignored if that peer is gone. */
+    public void receiveSignal(long peerId, String signalJson) {
+        Peer peer = peers.get(peerId);
+        if (peer != null && !closed) {
+            peer.signal(SignalMessage.fromJson(signalJson));
         }
-        currentPeer.signal(SignalMessage.fromJson(signalJson));
     }
 
     public boolean isStarted() {
-        return runtime != null && peer != null && !closed;
+        return runtime != null && !closed;
     }
 
     public boolean isLocalVideoAvailable() {
-        return localVideoAvailable;
+        return localCamera != null;
     }
 
     // ---------------------------------------------------------
@@ -308,19 +263,19 @@ public final class WebRtcClient implements AutoCloseable {
     // ---------------------------------------------------------
 
     private void reportError(String message) {
-        Consumer<String> listener = errorListener;
-        if (listener != null) {
-            Platform.runLater(() -> listener.accept(message));
-        } else {
-            statusListener.accept(message);
-        }
+        Platform.runLater(() -> {
+            if (!closed) {
+                listener.onError(message);
+            }
+        });
     }
 
-    private void notifyRemoteVideo(boolean flowing) {
-        Consumer<Boolean> listener = remoteVideoListener;
-        if (listener != null) {
-            Platform.runLater(() -> listener.accept(flowing));
-        }
+    private void notifyRemoteVideo(long peerId, Peer source, boolean flowing) {
+        Platform.runLater(() -> {
+            if (!closed && peers.get(peerId) == source) {
+                listener.onRemoteVideo(peerId, flowing);
+            }
+        });
     }
 
     private static String rootMessage(Throwable error) {
@@ -332,8 +287,8 @@ public final class WebRtcClient implements AutoCloseable {
     }
 
     /**
-     * Releases the runtime and its peers/tracks. CallsController invokes this
-     * on its dedicated executor because WebRtc.close() waits for native cleanup.
+     * Releases the runtime, which closes every peer and local track. CallsController
+     * invokes this on its dedicated executor because WebRtc.close() waits for cleanup.
      */
     @Override
     public synchronized void close() {
@@ -344,25 +299,16 @@ public final class WebRtcClient implements AutoCloseable {
 
         WebRtc oldRuntime = runtime;
         runtime = null;
-        peer = null;
+        peers.clear();
         localCamera = null;
         microphoneTrack = null;
-        localVideoAvailable = false;
-        remoteFrameSeen.set(false);
 
         if (oldRuntime != null) {
             try {
                 oldRuntime.close();
             } catch (RuntimeException error) {
-                System.err.println("[WebRTC] Erreur pendant la fermeture : "
-                        + rootMessage(error));
+                System.err.println("[WebRTC] Erreur pendant la fermeture : " + rootMessage(error));
             }
         }
-
-        Platform.runLater(() -> {
-            localVideoView.setVisible(false);
-            remoteVideoView.setVisible(false);
-        });
-        statusListener.accept("Ressources WebRTC libérées.");
     }
 }

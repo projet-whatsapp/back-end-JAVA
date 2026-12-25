@@ -8,6 +8,7 @@ import com.whatsapp.client.ChatClient;
 import com.whatsapp.client.webrtc.WebRtcClient;
 import com.whatsapp.client.webrtc.WebRtcClient.MediaDeviceException;
 import com.whatsapp.client.webrtc.WebRtcClient.OutgoingSignal;
+import com.whatsapp.model.Conversation;
 import com.whatsapp.model.User;
 import com.whatsapp.protocol.Protocol.Envelope;
 import com.whatsapp.ui.Avatars;
@@ -48,12 +49,16 @@ import javafx.util.Duration;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -61,10 +66,12 @@ import java.util.function.Consumer;
 /**
  * Écran Appels.
  *
- * Toute l'interface dérive de {@link CallState}. Le contrôleur conserve les
- * mécanismes d'origine : executor WebRTC dédié, file de signaux en attente,
- * gestion d'un CALL_ACCEPTED reçu avant la réponse de START_CALL, libération
- * de la salle serveur en cas d'échec média.
+ * Toute l'interface dérive de {@link CallState}. Un appel individuel a un seul
+ * participant distant ; un appel de groupe en a plusieurs (architecture Mesh),
+ * tous servis par la même session {@link WebRtcClient}. Le contrôleur conserve :
+ * executor WebRTC dédié, files de signaux en attente, mise en attente des
+ * événements reçus avant la réponse de START_CALL, libération de la salle
+ * serveur en cas d'échec média.
  */
 public final class CallsController implements AutoCloseable {
 
@@ -97,7 +104,9 @@ public final class CallsController implements AutoCloseable {
 
     private void remember(String result) {
         if (started == null || session.getCurrentUser() == null) return;
-        recents.addFirst(new Recent(remoteUserId, remoteDisplayName(), activeCallType, incomingCall,
+        // Id 0 pour un groupe : pas de bouton « rappeler » vers une seule personne.
+        recents.addFirst(new Recent(groupTitle == null ? remoteUserId : 0, remoteDisplayName(),
+                activeCallType, incomingCall,
                 started.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm")), result,
                 durationDetail()));
         started = null;
@@ -173,6 +182,7 @@ public final class CallsController implements AutoCloseable {
     @FXML private StackPane callLayer;
     @FXML private StackPane remoteVideoPane;
     @FXML private VideoView remoteVideoView;
+    @FXML private javafx.scene.layout.GridPane participantGrid;
 
     @FXML private VBox identityBox;
     @FXML private Label callTypeLabel;
@@ -222,8 +232,38 @@ public final class CallsController implements AutoCloseable {
     private final ChatSession session = ChatSession.getInstance();
     private final ChatClient client = session.getClient();
 
-    private final Queue<String> pendingSignals = new ArrayDeque<>();
     private final Map<Long, User> usersById = new HashMap<>();
+
+    /** Signaux reçus d'un participant avant la création de sa connexion. */
+    private final Map<Long, Queue<String>> pendingSignals = new HashMap<>();
+    /** Événements d'appel reçus avant que START_CALL n'ait retourné le callId. */
+    private final List<Envelope> earlyEvents = new ArrayList<>();
+
+    // ---------------------------------------------------------
+    // PARTICIPANTS DISTANTS
+    // ---------------------------------------------------------
+    private static final class Remote {
+        final long userId;
+        final VideoView view;
+        PeerState state = PeerState.NEW;
+        boolean videoFlowing;
+        StackPane tile;
+        VBox placeholder;
+        Label caption;
+
+        Remote(long userId, VideoView view) {
+            this.userId = userId;
+            this.view = view;
+        }
+    }
+
+    private final Map<Long, Remote> remotes = new LinkedHashMap<>();
+    /** Arrivés pendant que notre ACCEPT_CALL était en cours. */
+    private final Set<Long> joinedWhileAnswering = new LinkedHashSet<>();
+    /** Partis pendant que notre ACCEPT_CALL était en cours. */
+    private final Set<Long> departed = new LinkedHashSet<>();
+    private String groupTitle;
+    private int invitedCount;
 
     // ---------------------------------------------------------
     // ÉTAT DE L'APPEL
@@ -241,7 +281,6 @@ public final class CallsController implements AutoCloseable {
     private boolean cancelRequested;
     private boolean answering;
     private boolean hangingUp;
-    private String pendingAcceptedCallId;
     private boolean closed;
 
     private boolean micEnabled = true;
@@ -289,6 +328,11 @@ public final class CallsController implements AutoCloseable {
     private final ChangeListener<User> currentUserListener =
             (observable, oldUser, newUser) -> onFx(() -> {
                 updateUserLabel();
+
+                // Déconnexion du compte : le serveur a déjà retiré l'appel, on libère le média.
+                if (newUser == null && (activeCallId != null || outgoingCallPending)) {
+                    resetToIdle();
+                }
 
                 if (newUser == null || oldUser != null && oldUser.getId() != newUser.getId()) {
                     directory = List.of();
@@ -596,104 +640,130 @@ public final class CallsController implements AutoCloseable {
     // DÉMARRER UN APPEL
     // =========================================================
 
-    void startCall(User recipient, String type) { startCall(recipient, type, 0); }
+    /** Appel individuel. */
+    void startCall(User recipient, String type) {
 
-    void startCall(User recipient, String type, long groupId) {
+        if (recipient == null || !readyToCall()) {
+            return;
+        }
 
-        User current = session.getCurrentUser();
+        beginCall(recipient.getId(), recipient, type, false);
+        outgoingCallPending = true;
+        enter(CallState.OUTGOING_STARTING);
 
-        if (current == null) {
+        client.startCall(recipient.getId(), type)
+                .whenComplete((result, error) ->
+                        onFx(() -> onCallStarted(result, error, recipient)));
+    }
+
+    /** Appel de groupe : le serveur invite tous les membres disponibles. */
+    void startGroupCall(Conversation group, String type) {
+
+        if (group == null || !group.isGroup() || !readyToCall()) {
+            return;
+        }
+
+        beginCall(0, null, type, false);
+        group.getParticipants().forEach(user -> usersById.put(user.getId(), user));
+        outgoingCallPending = true;
+        beginMeeting(group.getId());
+        groupTitle = group.getTitle();
+        enter(CallState.OUTGOING_STARTING);
+
+        client.startGroupCall(group.getId(), type)
+                .whenComplete((result, error) ->
+                        onFx(() -> onCallStarted(result, error, null)));
+    }
+
+    private boolean readyToCall() {
+
+        if (session.getCurrentUser() == null) {
             showLobbyBanner(FeedbackBanner.Type.ERROR,
                     "Aucun compte sélectionné. Connecte-toi depuis Messages.");
-            return;
+            return false;
         }
 
         if (!client.isConnected()) {
             showLobbyBanner(FeedbackBanner.Type.ERROR,
                     "Le client n'est pas connecté au serveur.");
-            return;
+            return false;
         }
 
-        if (recipient == null) {
-            return;
-        }
-
-        if (state != CallState.IDLE || activeCallId != null || outgoingCallPending) {
+        if (state.isActive() || activeCallId != null || outgoingCallPending) {
             showLobbyBanner(FeedbackBanner.Type.INFO,
                     "Un appel est déjà en cours ou en préparation.");
+            return false;
+        }
+
+        // Une carte de fin encore affichée ne doit pas bloquer un nouvel appel.
+        if (state.isTerminal()) {
+            resetToIdle();
+        }
+        FeedbackBanner.hide(lobbyBanner);
+        return true;
+    }
+
+    /** Réponse à START_CALL ; {@code recipient} est null pour un appel de groupe. */
+    private void onCallStarted(JsonObject result, Throwable error, User recipient) {
+
+        if (closed) {
             return;
         }
 
-        FeedbackBanner.hide(lobbyBanner);
-        beginCall(recipient.getId(), recipient, type, false);
-        outgoingCallPending = true;
-        enter(CallState.OUTGOING_STARTING);
+        outgoingCallPending = false;
 
-        if (groupId > 0) beginMeeting(groupId);
-        client.startCall(recipient.getId(), type, groupId)
-                .whenComplete((result, error) ->
-                        onFx(() -> {
+        // Appel déjà interrompu entre-temps (perte de connexion...).
+        if (state != CallState.OUTGOING_STARTING) {
+            return;
+        }
 
-                            if (closed) {
-                                return;
-                            }
+        if (error != null) {
+            String[] message = friendlyStartError(rootMessage(error), recipient);
+            finishCall(CallState.FAILED, message[0], message[1]);
+            return;
+        }
 
-                            outgoingCallPending = false;
+        String callId = jsonString(result, "callId");
 
-                            // Appel déjà interrompu entre-temps (perte de connexion...).
-                            if (state != CallState.OUTGOING_STARTING) {
-                                return;
-                            }
+        if (callId == null || callId.isBlank()) {
+            finishCall(CallState.FAILED, "Appel impossible",
+                    "Le serveur n'a pas retourné de callId.");
+            return;
+        }
 
-                            if (error != null) {
-                                String[] message = friendlyStartError(rootMessage(error), recipient);
-                                finishCall(CallState.FAILED, message[0], message[1]);
-                                return;
-                            }
+        activeCallId = callId;
+        incomingCall = false;
+        invitedCount = (int) jsonLong(result, "invitedCount");
 
-                            String callId = jsonString(result, "callId");
+        // L'utilisateur a annulé avant que le callId n'arrive.
+        if (cancelRequested) {
+            remember("Appel annulé");
+            teardownCall();
+            resetToIdle();
+            showLobbyBanner(FeedbackBanner.Type.INFO, "Appel annulé.");
+            client.endCall(callId);
+            return;
+        }
 
-                            if (callId == null || callId.isBlank()) {
-                                finishCall(CallState.FAILED, "Appel impossible",
-                                        "Le serveur n'a pas retourné de callId.");
-                                return;
-                            }
+        enter(CallState.OUTGOING_RINGING);
 
-                            activeCallId = callId;
-                            incomingCall = false;
-
-                            // L'utilisateur a annulé avant que le callId n'arrive.
-                            if (cancelRequested) {
-                                remember("Appel annulé");
-                                teardownCall();
-                                resetToIdle();
-                                showLobbyBanner(FeedbackBanner.Type.INFO, "Appel annulé.");
-                                client.endCall(callId);
-                                return;
-                            }
-
-                            enter(CallState.OUTGOING_RINGING);
-
-                            // CALL_ACCEPTED peut arriver avant la réponse START_CALL
-                            // si le destinataire accepte très rapidement.
-                            if (Objects.equals(pendingAcceptedCallId, activeCallId)) {
-                                pendingAcceptedCallId = null;
-                                enter(CallState.CONNECTING);
-                                startWebRtc(false);
-                            } else {
-                                pendingAcceptedCallId = null;
-                            }
-                        })
-                );
+        // Une réponse (acceptation, refus...) peut précéder celle de START_CALL.
+        List<Envelope> replay = List.copyOf(earlyEvents);
+        earlyEvents.clear();
+        replay.forEach(this::handleServerEvent);
     }
 
     /** Traduit les refus du serveur en messages clairs : {titre, détail}. */
     private String[] friendlyStartError(String raw, User recipient) {
 
-        String name = displayName(recipient);
+        String name = recipient == null ? "Un membre" : displayName(recipient);
         String lower = raw == null ? "" : raw.toLowerCase(Locale.ROOT);
 
-        if (lower.contains("you are already")) {
+        if (lower.contains("no group member")) {
+            return new String[] {"Appel impossible",
+                    "Aucun membre du groupe n'est disponible (hors ligne ou déjà en appel)."};
+        }
+        if (lower.contains("you are already") || lower.contains("caller is already")) {
             return new String[] {"Appel impossible", "Tu es déjà en communication."};
         }
         if (lower.contains("already in a call")) {
@@ -743,9 +813,23 @@ public final class CallsController implements AutoCloseable {
 
                             incomingCall = false;
                             enter(CallState.CONNECTING);
+                            startMedia();
 
-                            // Le destinataire est le participant poli.
-                            startWebRtc(true);
+                            // Le dernier arrivé est le côté poli de chaque connexion.
+                            if (meetingId > 0) {
+                                if (result.has("participants")) {
+                                    for (JsonElement id : result.getAsJsonArray("participants")) {
+                                        if (!departed.contains(id.getAsLong())) {
+                                            connectPeer(id.getAsLong(), true);
+                                        }
+                                    }
+                                }
+                                List.copyOf(joinedWhileAnswering)
+                                        .forEach(id -> connectPeer(id, false));
+                                joinedWhileAnswering.clear();
+                            } else {
+                                connectPeer(remoteUserId, true);
+                            }
                         })
                 );
     }
@@ -823,7 +907,9 @@ public final class CallsController implements AutoCloseable {
                             }
 
                             if (wasConnected) {
-                                finishCall(CallState.ENDED, "Appel terminé", durationDetail());
+                                finishCall(CallState.ENDED,
+                                        groupTitle == null ? "Appel terminé" : "Tu as quitté l'appel",
+                                        durationDetail());
                             } else {
                                 remember("Appel annulé");
                                 teardownCall();
@@ -923,20 +1009,57 @@ public final class CallsController implements AutoCloseable {
     // INITIALISATION WEBRTC
     // =========================================================
 
-    private void startWebRtc(boolean polite) {
+    /** Relie une session média aux méthodes du contrôleur. */
+    private final class MediaEvents implements WebRtcClient.Listener {
+        private final String callId;
+        private WebRtcClient source;
 
-        if (activeCallId == null || remoteUserId <= 0) {
-            finishCall(CallState.FAILED, "Appel impossible",
-                    "Impossible d'initialiser WebRTC : participant manquant.");
-            return;
+        MediaEvents(String callId) {
+            this.callId = callId;
         }
 
-        if (webRtcClient != null || webRtcStarting) {
+        @Override
+        public void onSignal(long peerId, OutgoingSignal signal) {
+            sendWebRtcSignal(callId, peerId, signal);
+        }
+
+        @Override
+        public void onPeerState(long peerId, PeerState peerState) {
+            onFx(() -> CallsController.this.onPeerState(source, peerId, peerState));
+        }
+
+        @Override
+        public void onRemoteVideo(long peerId, boolean flowing) {
+            onFx(() -> {
+                Remote remote = remotes.get(peerId);
+                if (webRtcClient == source && remote != null) {
+                    remote.videoFlowing = flowing;
+                    if (meetingId == 0) {
+                        remoteVideoFlowing = flowing;
+                    }
+                    renderCall();
+                }
+            });
+        }
+
+        @Override
+        public void onError(String message) {
+            onFx(() -> {
+                if (webRtcClient == source) {
+                    showCallBanner(FeedbackBanner.Type.ERROR, message);
+                }
+            });
+        }
+    }
+
+    /** Ouvre micro et caméra une seule fois pour tout l'appel. */
+    private void startMedia() {
+
+        if (activeCallId == null || webRtcClient != null) {
             return;
         }
 
         final String callId = activeCallId;
-        final long targetUserId = remoteUserId;
         final boolean videoCall = isVideoCall();
 
         micEnabled = true;
@@ -947,32 +1070,9 @@ public final class CallsController implements AutoCloseable {
         localVideoView.clear();
         localVideoView.setVisible(false);
 
-        WebRtcClient created = new WebRtcClient(
-                localVideoView,
-                remoteVideoView,
-                signal -> sendWebRtcSignal(callId, targetUserId, signal),
-                message -> System.out.println("[WebRTC] " + message)
-        );
-
-        // État réel de la connexion média : seule source de vérité pour
-        // passer à CONNECTED / RECONNECTING / FAILED.
-        created.setStateListener(peerState ->
-                onFx(() -> onPeerState(created, peerState)));
-
-        created.setRemoteVideoListener(flowing ->
-                onFx(() -> {
-                    if (webRtcClient == created) {
-                        remoteVideoFlowing = flowing;
-                        renderCall();
-                    }
-                }));
-
-        created.setErrorListener(message ->
-                onFx(() -> {
-                    if (webRtcClient == created) {
-                        showCallBanner(FeedbackBanner.Type.ERROR, message);
-                    }
-                }));
+        MediaEvents events = new MediaEvents(callId);
+        WebRtcClient created = new WebRtcClient(localVideoView, events);
+        events.source = created;
 
         webRtcClient = created;
         webRtcStarting = true;
@@ -982,8 +1082,7 @@ public final class CallsController implements AutoCloseable {
         // Il doit donc être exécuté hors du thread JavaFX (COM STA sous Windows).
         webRtcExecutor.execute(() -> {
             try {
-                created.start(videoCall, polite);
-                PeerState initialState = created.peerState();
+                created.start(videoCall);
 
                 onFx(() -> {
                     if (closed || webRtcClient != created) {
@@ -997,22 +1096,10 @@ public final class CallsController implements AutoCloseable {
                         showCallBanner(FeedbackBanner.Type.INFO,
                                 "Ta caméra est indisponible (peut-être utilisée par une autre "
                                         + "fenêtre ou bloquée dans les paramètres Windows). "
-                                        + "Tu reçois quand même la vidéo de "
-                                        + remoteDisplayName() + ".");
+                                        + "Tu reçois quand même la vidéo des autres.");
                     }
 
                     renderCall();
-
-                    // Les signaux reçus pendant le démarrage sont ajoutés après
-                    // start sur le même executor : l'ordre est ainsi conservé.
-                    while (!pendingSignals.isEmpty()) {
-                        String signal = pendingSignals.poll();
-                        webRtcExecutor.execute(() -> receiveSignalSafely(created, signal));
-                    }
-
-                    if (initialState != null) {
-                        onPeerState(created, initialState);
-                    }
                 });
             } catch (Throwable error) {
                 onFx(() -> {
@@ -1030,9 +1117,91 @@ public final class CallsController implements AutoCloseable {
         });
     }
 
-    private void onPeerState(WebRtcClient source, PeerState peerState) {
+    /** Ajoute la connexion vers un participant (après startMedia, même exécuteur). */
+    private void connectPeer(long userId, boolean polite) {
 
-        if (closed || source != webRtcClient || peerState == null) {
+        WebRtcClient target = webRtcClient;
+
+        if (target == null || userId <= 0 || remotes.containsKey(userId)) {
+            return;
+        }
+
+        boolean group = meetingId > 0;
+        Remote remote = new Remote(userId, group ? new VideoView() : remoteVideoView);
+        remotes.put(userId, remote);
+        if (group) {
+            createTile(remote);
+            layoutGrid();
+        }
+
+        String callId = activeCallId;
+        webRtcExecutor.execute(() -> {
+            try {
+                target.addPeer(userId, polite, remote.view);
+            } catch (Throwable error) {
+                onFx(() -> {
+                    if (webRtcClient != target) {
+                        return;
+                    }
+                    if (group) {
+                        remote.state = PeerState.FAILED;
+                        showCallBanner(FeedbackBanner.Type.ERROR, "Connexion impossible avec "
+                                + nameOf(userId) + " : " + rootMessage(error));
+                        renderCall();
+                    } else {
+                        failCall(callId, "Impossible de démarrer l'appel", rootMessage(error));
+                    }
+                });
+            }
+        });
+
+        Queue<String> waiting = pendingSignals.remove(userId);
+        if (waiting != null) {
+            waiting.forEach(signal ->
+                    webRtcExecutor.execute(() -> receiveSignalSafely(target, userId, signal)));
+        }
+        renderCall();
+    }
+
+    /** Un participant quitte un appel de groupe : les autres continuent. */
+    private void removePeer(long userId) {
+
+        departed.add(userId);
+        joinedWhileAnswering.remove(userId);
+        pendingSignals.remove(userId);
+
+        Remote remote = remotes.remove(userId);
+        if (remote == null) {
+            return;
+        }
+
+        WebRtcClient target = webRtcClient;
+        if (target != null) {
+            webRtcExecutor.execute(() -> target.removePeer(userId));
+        }
+        remote.view.clear();
+        layoutGrid();
+        showCallBanner(FeedbackBanner.Type.INFO, nameOf(userId) + " a quitté l'appel.");
+        refreshGroupState();
+    }
+
+    private void onPeerState(WebRtcClient source, long peerId, PeerState peerState) {
+
+        Remote remote = remotes.get(peerId);
+
+        if (closed || source != webRtcClient || remote == null || peerState == null) {
+            return;
+        }
+
+        remote.state = peerState;
+
+        if (meetingId > 0) {
+            // L'échec d'une seule liaison ne coupe jamais l'appel des autres.
+            if (peerState == PeerState.FAILED) {
+                showCallBanner(FeedbackBanner.Type.ERROR,
+                        "La connexion avec " + nameOf(peerId) + " a échoué.");
+            }
+            refreshGroupState();
             return;
         }
 
@@ -1040,12 +1209,7 @@ public final class CallsController implements AutoCloseable {
 
             case CONNECTED -> {
                 if (state == CallState.CONNECTING || state == CallState.RECONNECTING) {
-                    if (connectedAtNanos == 0) {
-                        connectedAtNanos = System.nanoTime();
-                    }
-                    clock.play();
-                    hideCallBanner();
-                    enter(CallState.CONNECTED);
+                    markConnected();
                 }
             }
 
@@ -1068,14 +1232,118 @@ public final class CallsController implements AutoCloseable {
         }
     }
 
-    private void receiveSignalSafely(WebRtcClient target, String signal) {
-        try {
-            target.receiveSignal(signal);
-        } catch (Exception error) {
-            onFx(() -> showCallBanner(FeedbackBanner.Type.ERROR,
-                    "Erreur lors du traitement du signal WebRTC : " + rootMessage(error)
-            ));
+    private void markConnected() {
+        if (connectedAtNanos == 0) {
+            connectedAtNanos = System.nanoTime();
         }
+        clock.play();
+        hideCallBanner();
+        enter(CallState.CONNECTED);
+    }
+
+    /** État global d'un appel de groupe, déduit de toutes les liaisons. */
+    private void refreshGroupState() {
+
+        if (!state.hasMedia()) {
+            return;
+        }
+
+        boolean connected = remotes.values().stream().anyMatch(r -> r.state == PeerState.CONNECTED);
+        boolean lost = remotes.values().stream().anyMatch(r -> r.state == PeerState.DISCONNECTED);
+
+        if (connected && state != CallState.CONNECTED) {
+            markConnected();
+        } else if (!connected && lost && state == CallState.CONNECTED) {
+            showCallBanner(FeedbackBanner.Type.INFO,
+                    "Connexion instable. Tentative de reconnexion…", "warning");
+            enter(CallState.RECONNECTING);
+        } else if (remotes.isEmpty() && state == CallState.RECONNECTING) {
+            enter(CallState.CONNECTED);
+        } else {
+            renderCall();
+        }
+    }
+
+    private void receiveSignalSafely(WebRtcClient target, long senderId, String signal) {
+        try {
+            target.receiveSignal(senderId, signal);
+        } catch (Exception error) {
+            onFx(() -> {
+                if (webRtcClient == target) {
+                    showCallBanner(FeedbackBanner.Type.ERROR,
+                            "Erreur lors du traitement du signal WebRTC : " + rootMessage(error));
+                }
+            });
+        }
+    }
+
+    // =========================================================
+    // GRILLE DES PARTICIPANTS (appels de groupe)
+    // =========================================================
+
+    private void createTile(Remote remote) {
+        String name = nameOf(remote.userId);
+
+        remote.placeholder = new VBox(Avatars.create(name, "avatar-lg"));
+        remote.placeholder.setAlignment(Pos.CENTER);
+
+        remote.view.setPrefSize(1, 1);
+        remote.view.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+
+        remote.caption = new Label(name);
+        remote.caption.getStyleClass().add("call-tile-caption");
+        remote.caption.setMaxWidth(Double.MAX_VALUE);
+        StackPane.setAlignment(remote.caption, Pos.BOTTOM_LEFT);
+        remote.caption.setMaxHeight(Region.USE_PREF_SIZE);
+
+        remote.tile = new StackPane(remote.placeholder, remote.view, remote.caption);
+        remote.tile.getStyleClass().add("call-tile");
+        remote.tile.setMinSize(0, 0);
+    }
+
+    private void layoutGrid() {
+        participantGrid.getChildren().clear();
+        participantGrid.getColumnConstraints().clear();
+        participantGrid.getRowConstraints().clear();
+
+        int count = remotes.size();
+        if (count == 0) {
+            return;
+        }
+
+        int columns = (int) Math.ceil(Math.sqrt(count));
+        int rows = (int) Math.ceil(count / (double) columns);
+
+        for (int i = 0; i < columns; i++) {
+            var column = new javafx.scene.layout.ColumnConstraints();
+            column.setPercentWidth(100.0 / columns);
+            participantGrid.getColumnConstraints().add(column);
+        }
+        for (int i = 0; i < rows; i++) {
+            var row = new javafx.scene.layout.RowConstraints();
+            row.setPercentHeight(100.0 / rows);
+            participantGrid.getRowConstraints().add(row);
+        }
+
+        int index = 0;
+        for (Remote remote : remotes.values()) {
+            participantGrid.add(remote.tile, index % columns, index / columns);
+            index++;
+        }
+    }
+
+    private String participantStatus(Remote remote) {
+        return switch (remote.state) {
+            case CONNECTED -> "Connecté";
+            case DISCONNECTED -> "Reconnexion…";
+            case FAILED -> "Connexion impossible";
+            default -> "Connexion…";
+        };
+    }
+
+    private String nameOf(long userId) {
+        User user = usersById.get(userId);
+        return user == null ? "Utilisateur " + userId : displayName(user);
     }
 
     // =========================================================
@@ -1105,9 +1373,14 @@ public final class CallsController implements AutoCloseable {
             ).whenComplete((result, error) -> {
 
                 if (error != null) {
-                    onFx(() -> showCallBanner(FeedbackBanner.Type.ERROR,
-                            "Erreur d'envoi du signal WebRTC : " + rootMessage(error)
-                    ));
+                    onFx(() -> {
+                        // Inutile de signaler un échec vers quelqu'un qui vient de partir.
+                        if (remotes.containsKey(targetUserId)
+                                && Objects.equals(activeCallId, callId)) {
+                            showCallBanner(FeedbackBanner.Type.ERROR,
+                                    "Erreur d'envoi du signal WebRTC : " + rootMessage(error));
+                        }
+                    });
                 }
             });
 
@@ -1144,6 +1417,15 @@ public final class CallsController implements AutoCloseable {
         }
         String eventCallId = jsonString(payload, "callId");
 
+        // Notre START_CALL n'a pas encore répondu : garder l'événement pour le rejouer.
+        if (activeCallId == null && outgoingCallPending && eventCallId != null
+                && !"INCOMING_CALL".equals(event.type())) {
+            earlyEvents.add(event);
+            return;
+        }
+
+        boolean group = meetingId > 0;
+
         switch (event.type()) {
 
             case "INCOMING_CALL" -> {
@@ -1166,8 +1448,9 @@ public final class CallsController implements AutoCloseable {
                 activeCallId = eventCallId;
 
                 enter(CallState.INCOMING_RINGING);
-                if (payload.has("groupId") && payload.get("groupId").getAsLong() > 0)
+                if (payload.has("groupId") && payload.get("groupId").getAsLong() > 0) {
                     beginMeeting(payload.get("groupId").getAsLong());
+                }
 
                 if (remoteUser == null && client.isConnected()) {
                     refreshUsers();
@@ -1179,28 +1462,49 @@ public final class CallsController implements AutoCloseable {
 
             case "CALL_ACCEPTED" -> {
 
-                // Le serveur peut notifier le caller avant que sa requête
-                // START_CALL ne lui ait retourné le callId.
-                if (activeCallId == null && outgoingCallPending && eventCallId != null) {
-                    pendingAcceptedCallId = eventCallId;
-                    return;
-                }
-
                 if (!Objects.equals(activeCallId, eventCallId)) {
                     return;
                 }
 
-                if (!incomingCall && webRtcClient == null && !webRtcStarting) {
+                if (group) {
+                    long userId = jsonLong(payload, "userId");
+                    departed.remove(userId);
+
+                    // Pas encore dans l'appel : retenu seulement si nous sommes en train d'accepter.
+                    if (state == CallState.INCOMING_RINGING) {
+                        if (answering) {
+                            joinedWhileAnswering.add(userId);
+                        }
+                        return;
+                    }
+                    if (state == CallState.OUTGOING_RINGING) {
+                        enter(CallState.CONNECTING);
+                        startMedia();
+                    }
+                    if (state.hasMedia()) {
+                        connectPeer(userId, false);
+                    }
+                } else if (!incomingCall && webRtcClient == null) {
                     enter(CallState.CONNECTING);
-                    startWebRtc(false);
+                    startMedia();
+                    connectPeer(remoteUserId, false);
                 }
             }
 
             case "CALL_REJECTED" -> {
 
-                if (Objects.equals(activeCallId, eventCallId)) {
+                if (!Objects.equals(activeCallId, eventCallId)) {
+                    return;
+                }
+
+                if (!group) {
                     finishCall(CallState.ENDED, "Appel refusé",
                             remoteDisplayName() + " a refusé l'appel.");
+                } else if ("ENDED".equals(jsonString(payload, "status"))) {
+                    finishCall(CallState.ENDED, "Appel refusé", "Personne n'a rejoint l'appel.");
+                } else if (state != CallState.INCOMING_RINGING) {
+                    showCallBanner(FeedbackBanner.Type.INFO,
+                            nameOf(jsonLong(payload, "userId")) + " a refusé l'appel.");
                 }
             }
 
@@ -1214,8 +1518,11 @@ public final class CallsController implements AutoCloseable {
             case "CALL_PARTICIPANT_LEFT" -> {
 
                 if (Objects.equals(activeCallId, eventCallId)) {
-                    // Nous gérons ici uniquement les appels individuels.
-                    onRemoteLeft(true);
+                    if (group) {
+                        removePeer(jsonLong(payload, "userId"));
+                    } else {
+                        onRemoteLeft(true);
+                    }
                 }
             }
 
@@ -1231,6 +1538,15 @@ public final class CallsController implements AutoCloseable {
     private void onRemoteLeft(boolean left) {
 
         String name = remoteDisplayName();
+
+        if (groupTitle != null) {
+            if (state == CallState.INCOMING_RINGING) {
+                finishCall(CallState.ENDED, "Appel manqué", "L'appel de groupe est terminé.");
+            } else {
+                finishCall(CallState.ENDED, "Appel terminé", durationDetail());
+            }
+            return;
+        }
 
         switch (state) {
 
@@ -1268,7 +1584,7 @@ public final class CallsController implements AutoCloseable {
 
         long senderId = jsonLong(payload, "senderId");
 
-        if (senderId != remoteUserId) {
+        if (senderId <= 0 || meetingId == 0 && senderId != remoteUserId) {
             showCallBanner(FeedbackBanner.Type.ERROR,
                     "Signal WebRTC ignoré : expéditeur inattendu.");
             return;
@@ -1286,24 +1602,16 @@ public final class CallsController implements AutoCloseable {
         }
 
         String signalJson = signalData.toString();
+        WebRtcClient current = webRtcClient;
 
-        try {
-
-            WebRtcClient current = webRtcClient;
-            if (current == null || webRtcStarting || !current.isStarted()) {
-                // Le signal peut arriver avant la fin de l'initialisation du Peer.
-                pendingSignals.offer(signalJson);
-                return;
-            }
-
-            // Les opérations natives restent sérialisées sur le thread dédié.
-            webRtcExecutor.execute(() -> receiveSignalSafely(current, signalJson));
-
-        } catch (Exception e) {
-
-            showCallBanner(FeedbackBanner.Type.ERROR,
-                    "Erreur lors du traitement du signal WebRTC : " + rootMessage(e));
+        if (current == null || !remotes.containsKey(senderId)) {
+            // Le signal peut arriver avant la création de la connexion correspondante.
+            pendingSignals.computeIfAbsent(senderId, id -> new ArrayDeque<>()).offer(signalJson);
+            return;
         }
+
+        // Les opérations natives restent sérialisées sur le thread dédié.
+        webRtcExecutor.execute(() -> receiveSignalSafely(current, senderId, signalJson));
     }
 
     // =========================================================
@@ -1327,7 +1635,12 @@ public final class CallsController implements AutoCloseable {
         cancelRequested = false;
         answering = false;
         hangingUp = false;
-        pendingAcceptedCallId = null;
+        groupTitle = null;
+        invitedCount = 0;
+        earlyEvents.clear();
+        pendingSignals.clear();
+        joinedWhileAnswering.clear();
+        departed.clear();
 
         micEnabled = true;
         cameraEnabled = true;
@@ -1356,6 +1669,12 @@ public final class CallsController implements AutoCloseable {
         webRtcStarting = false;
 
         pendingSignals.clear();
+        earlyEvents.clear();
+        joinedWhileAnswering.clear();
+        departed.clear();
+        remotes.values().forEach(remote -> remote.view.clear());
+        remotes.clear();
+        layoutGrid();
 
         activeCallId = null;
         incomingCall = false;
@@ -1363,7 +1682,6 @@ public final class CallsController implements AutoCloseable {
         cancelRequested = false;
         answering = false;
         hangingUp = false;
-        pendingAcceptedCallId = null;
 
         remoteVideoFlowing = false;
         localCameraAvailable = false;
@@ -1409,6 +1727,7 @@ public final class CallsController implements AutoCloseable {
 
         remoteUserId = 0;
         remoteUser = null;
+        groupTitle = null;
         activeCallType = null;
         connectedAtNanos = 0;
         endTitle = null;
@@ -1448,10 +1767,11 @@ public final class CallsController implements AutoCloseable {
     private void beginMeeting(long id) {
         meetingId = id;
         chatExpanded = true;
+        groupTitle = "Appel de groupe";
         meetingTitle.setText("Group call");
         toggleChat.setText("Hide chat");
         meetingInput.setDisable(true);
-        renderLayers();
+        renderAll();
         loadMeeting();
     }
 
@@ -1470,6 +1790,10 @@ public final class CallsController implements AutoCloseable {
                 return;
             }
             meetingTitle.setText(group.getTitle());
+            groupTitle = group.getTitle();
+            group.getParticipants().forEach(user -> usersById.put(user.getId(), user));
+            remotes.values().forEach(remote -> remote.caption.setText(nameOf(remote.userId)));
+            renderCall();
             client.listMessages(id).whenComplete((history, failure) -> onFx(() -> {
                 if (request != meetingRequest) return;
                 if (failure != null) { meetingError.setText(rootMessage(failure)); setShown(meetingError, true); return; }
@@ -1542,9 +1866,15 @@ public final class CallsController implements AutoCloseable {
         peerNameLabel.setText(name);
         headerNameLabel.setText(name);
 
+        boolean group = meetingId > 0;
         String username = remoteUser == null || remoteUser.getUsername() == null
                 ? ""
                 : "@" + remoteUser.getUsername();
+        if (groupTitle != null) {
+            username = state == CallState.INCOMING_RINGING ? "Invitation de " + nameOf(remoteUserId)
+                    : state == CallState.OUTGOING_RINGING && invitedCount > 0
+                    ? invitedCount + " membre(s) invité(s)" : "";
+        }
         peerUsernameLabel.setText(username);
         peerUsernameLabel.setVisible(!username.isEmpty());
         peerUsernameLabel.setManaged(!username.isEmpty());
@@ -1574,20 +1904,37 @@ public final class CallsController implements AutoCloseable {
         boolean videoStage = video && state.hasMedia();
         boolean flowing = videoStage && remoteVideoFlowing;
 
-        remoteVideoPane.setVisible(videoStage);
+        boolean grid = group && state.hasMedia() && !remotes.isEmpty();
+
+        remoteVideoPane.setVisible(videoStage && !group);
         remoteVideoView.setVisible(flowing);
-        identityBox.setVisible(!flowing);
-        videoHeader.setVisible(flowing);
+        setShown(participantGrid, grid);
+        identityBox.setVisible(!flowing && !grid);
+        videoHeader.setVisible(flowing || grid);
+
+        for (Remote remote : remotes.values()) {
+            if (remote.tile != null) {
+                boolean shown = video && remote.videoFlowing;
+                remote.view.setVisible(shown);
+                remote.placeholder.setVisible(!shown);
+                remote.caption.setText(nameOf(remote.userId) + " · " + participantStatus(remote));
+            }
+        }
 
         boolean pip = videoStage && mediaReady;
         localPip.setVisible(pip);
+        localPip.setPrefSize(group ? 140 : 196, group ? 105 : 147);
 
         boolean cameraOff = !localCameraAvailable || !cameraEnabled;
         if (meetingId > 0 && session.getCurrentUser() != null) {
             String local = mediaReady ? (micEnabled ? "Mic on" : "Muted") + (video ? cameraOff ? " · Camera off" : " · Camera on" : "") : "Connecting";
             meetingParticipants.getChildren().setAll(
-                    new Label("You · " + local, Avatars.create(session.getCurrentUser().getFullName(), "avatar-sm")),
-                    new Label(name + " · " + (flowing ? "Video" : statusText()), Avatars.create(name, "avatar-sm")));
+                    new Label("You · " + local, Avatars.create(session.getCurrentUser().getFullName(), "avatar-sm")));
+            for (Remote remote : remotes.values()) {
+                String other = nameOf(remote.userId);
+                meetingParticipants.getChildren().add(new Label(other + " · " + participantStatus(remote),
+                        Avatars.create(other, "avatar-sm")));
+            }
         }
         localOffCard.setVisible(cameraOff);
         localOffLabel.setText(localCameraAvailable ? "Caméra coupée" : "Caméra indisponible");
@@ -1595,8 +1942,8 @@ public final class CallsController implements AutoCloseable {
 
         // ----- Micro coupé -----
         boolean micOff = !micEnabled && mediaReady;
-        micOffBadge.setVisible(micOff && !flowing);
-        micOffBadge.setManaged(micOff && !flowing);
+        micOffBadge.setVisible(micOff && !flowing && !grid);
+        micOffBadge.setManaged(micOff && !flowing && !grid);
         pipMicOff.setVisible(micOff);
 
         // ----- Commandes -----
@@ -1625,7 +1972,8 @@ public final class CallsController implements AutoCloseable {
                 !localCameraAvailable ? "Caméra indisponible"
                         : cameraEnabled ? "Couper la caméra" : "Activer la caméra");
 
-        String endTip = state.hasMedia() ? "Raccrocher" : "Annuler l'appel";
+        String endTip = !state.hasMedia() ? "Annuler l'appel"
+                : group ? "Quitter l'appel" : "Raccrocher";
         endCallButton.setAccessibleText(endTip);
         endCallButton.setTooltip(new Tooltip(endTip));
 
@@ -1633,6 +1981,9 @@ public final class CallsController implements AutoCloseable {
     }
 
     private String statusText() {
+        if (meetingId > 0 && state.hasMedia() && remotes.isEmpty()) {
+            return "En attente d'autres participants…";
+        }
         return switch (state) {
             case IDLE -> "";
             case OUTGOING_STARTING -> "Appel en cours…";
@@ -1676,6 +2027,7 @@ public final class CallsController implements AutoCloseable {
 
         headerStatusLabel.setText(
                 state == CallState.CONNECTED && !elapsed.isEmpty()
+                        && !(meetingId > 0 && remotes.isEmpty())
                         ? elapsed
                         : state == CallState.RECONNECTING
                         ? "Reconnexion…"
@@ -1798,6 +2150,9 @@ public final class CallsController implements AutoCloseable {
     }
 
     private String remoteDisplayName() {
+        if (groupTitle != null) {
+            return groupTitle;
+        }
         if (remoteUser != null) {
             return displayName(remoteUser);
         }
@@ -1982,13 +2337,15 @@ public final class CallsController implements AutoCloseable {
         session.currentUserProperty().removeListener(currentUserListener);
 
         String callId = activeCallId;
+        boolean ringing = incomingCall;
 
         WebRtcClient oldClient = webRtcClient;
         webRtcClient = null;
 
         pendingSignals.clear();
+        earlyEvents.clear();
+        remotes.clear();
         outgoingCallPending = false;
-        pendingAcceptedCallId = null;
 
         webRtcStarting = false;
         if (oldClient != null) {
@@ -2007,7 +2364,11 @@ public final class CallsController implements AutoCloseable {
         // Ne pas laisser un utilisateur bloqué dans un appel
         // si l'écran est fermé pendant une communication.
         if (callId != null && client.isConnected()) {
-            client.endCall(callId);
+            if (ringing) {
+                client.rejectCall(callId);
+            } else {
+                client.endCall(callId);
+            }
         }
     }
 }
