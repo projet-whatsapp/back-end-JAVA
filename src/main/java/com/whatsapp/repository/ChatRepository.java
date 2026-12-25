@@ -183,10 +183,10 @@ public class ChatRepository {
         // One roster query and one preview query, independent of the number of chats.
         var chats = new java.util.LinkedHashMap<Long, Conversation>();
         String roster = """
-                SELECT c.id AS cid, c.created_at AS created, c.updated_at, g.name, g.description, g.avatar, g.admin_id,
+                SELECT c.id AS cid, c.created_at AS created, c.updated_at, g.name, g.description, g.created_by,
                 """ + USER_COLUMNS + """
                  FROM conversation_members own JOIN conversations c ON c.id=own.conversation_id
-                 LEFT JOIN chat_groups g ON g.conversation_id=c.id
+                 LEFT JOIN `groups` g ON g.id=c.id
                  JOIN conversation_members member_row ON member_row.conversation_id=c.id
                  JOIN users u ON u.id=member_row.user_id
                  WHERE own.user_id=? ORDER BY c.updated_at DESC, c.id DESC, u.full_name, u.id
@@ -202,9 +202,8 @@ public class ChatRepository {
                         chat.setId(id);
                         chat.setTitle(rs.getString("name"));
                         chat.setGroup(chat.getTitle() != null);
-                        if (chat.isGroup()) chat.setAdminId(rs.getLong("admin_id"));
+                        if (chat.isGroup()) chat.setAdminId(rs.getLong("created_by"));
                         chat.setDescription(rs.getString("description"));
-                        chat.setAvatar(rs.getString("avatar"));
                         chat.setCreatedAt(dateTime(rs, "created"));
                         chat.setUpdatedAt(dateTime(rs, "updated_at"));
                         chat.setParticipants(new ArrayList<>());
@@ -727,7 +726,7 @@ public class ChatRepository {
                 + "JOIN conversation_members other "
                 + "ON other.conversation_id = c.id AND other.user_id = ? "
                 + "JOIN users u ON u.id = other.user_id "
-                + "WHERE NOT EXISTS (SELECT 1 FROM chat_groups g WHERE g.conversation_id=c.id) "
+                + "WHERE NOT EXISTS (SELECT 1 FROM `groups` g WHERE g.id=c.id) "
                 + "AND (SELECT COUNT(*) FROM conversation_members cm "
                 + "WHERE cm.conversation_id = c.id) = 2 "
                 + "ORDER BY c.id LIMIT 1";
