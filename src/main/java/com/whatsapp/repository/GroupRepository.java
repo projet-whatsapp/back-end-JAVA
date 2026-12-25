@@ -29,7 +29,7 @@ public final class GroupRepository {
                         }
                     }
                 } else {
-                    try (var s = db.prepareStatement("SELECT admin_id FROM chat_groups WHERE conversation_id=? FOR UPDATE")) {
+                    try (var s = db.prepareStatement("SELECT created_by FROM `groups` WHERE id=? FOR UPDATE")) {
                         s.setLong(1, id);
                         try (var rs = s.executeQuery()) {
                             if (!rs.next()) throw new IllegalArgumentException("Group not found.");
@@ -49,32 +49,29 @@ public final class GroupRepository {
                 if (leave) {
                     after.remove(actor);
                     if (admin == actor && !after.isEmpty())
-                        execute(db, "UPDATE chat_groups SET admin_id=? WHERE conversation_id=?", after.iterator().next(), id);
+                        execute(db, "UPDATE `groups` SET created_by=? WHERE id=?", after.iterator().next(), id);
                 } else {
                     String name = Objects.toString(edit.name(), "").strip();
                     String about = Objects.toString(edit.description(), "").strip();
-                    String image = edit.avatar();
                     if (name.isBlank() || name.length() > 80 || about.length() > 500)
                         throw new IllegalArgumentException("Use a name of 1–80 characters and a description up to 500 characters.");
-                    if (image != null && (image.length() > 40000 || !image.startsWith("data:image/jpeg;base64,")))
-                        throw new IllegalArgumentException("Invalid group image.");
+                    if (edit.avatar() != null && !edit.avatar().isBlank())
+                        throw new IllegalArgumentException("This database does not support group photos. Save without a photo.");
                     if (edit.members() == null || edit.members().stream().anyMatch(Objects::isNull))
                         throw new IllegalArgumentException("Invalid participants.");
                     after = new TreeSet<>(edit.members());
                     after.add(actor);
                     if (after.size() < 2 || after.size() > 100)
                         throw new IllegalArgumentException("Select 1 to 99 other participants.");
-                    try (var s = db.prepareStatement("""
-                            INSERT INTO chat_groups (conversation_id,admin_id,name,description,avatar) VALUES (?,?,?,?,?)
-                            ON DUPLICATE KEY UPDATE name=?, description=?, avatar=?
-                            """)) {
-                        s.setLong(1, id);
-                        s.setLong(2, actor);
-                        for (int i : new int[]{3, 6}) {
-                            s.setString(i, name);
-                            s.setString(i+1, about);
-                            s.setString(i+2, image);
-                        }
+                    // Group metadata shares the conversation's generated ID.
+                    boolean creating = edit.conversationId() == 0;
+                    try (var s = db.prepareStatement(creating
+                            ? "INSERT INTO `groups` (name,description,id,created_by) VALUES (?,?,?,?)"
+                            : "UPDATE `groups` SET name=?, description=? WHERE id=?")) {
+                        s.setString(1, name);
+                        s.setString(2, about);
+                        s.setLong(3, id);
+                        if (creating) s.setLong(4, actor);
                         s.executeUpdate();
                     }
                 }
