@@ -1,4 +1,3 @@
-
 package com.whatsapp.repository;
 
 import com.whatsapp.database.DatabaseConnection;
