@@ -2195,3 +2195,18 @@
 .chat-screen .find-bar .icon-button { -fx-min-width: 30; -fx-pref-width: 30; -fx-padding: 2; -fx-font-size: 17; }
 .chat-screen .message-bubble .message-author { -fx-text-fill: -color-text-secondary; }
 .dark .chat-screen .own-message .message-author, .dark .chat-screen .own-message .deleted-note { -fx-text-fill: -bubble-own-meta; }
+
+/* Appels de groupe : tuiles des participants */
+.call-tile {
+    -fx-background-color: -color-elevated;
+    -fx-background-radius: 14px;
+    -fx-border-color: -color-border-strong;
+    -fx-border-radius: 14px;
+    -fx-padding: 4px;
+}
+.call-tile-caption {
+    -fx-background-color: -color-surface;
+    -fx-background-radius: 8px;
+    -fx-text-fill: -color-text;
+    -fx-padding: 4px 8px;
+}

@@ -1108,6 +1108,49 @@ public class ChatClient implements AutoCloseable {
         );
     }
 
+    public CompletableFuture<JsonObject> startGroupCall(
+            long groupId,
+            String callType
+    ) {
+        if (groupId <= 0) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Invalid group id.")
+            );
+        }
+
+        String normalizedType;
+
+        try {
+            normalizedType = Objects.requireNonNull(callType)
+                    .trim()
+                    .toUpperCase(java.util.Locale.ROOT);
+        } catch (NullPointerException e) {
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException("Call type is required.")
+            );
+        }
+
+        if (!normalizedType.equals("AUDIO")
+                && !normalizedType.equals("VIDEO")) {
+
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException(
+                            "Call type must be AUDIO or VIDEO."
+                    )
+            );
+        }
+
+        return request(
+                "START_CALL",
+                Map.of(
+                        "receiverId", 0,
+                        "groupId", groupId,
+                        "callType", normalizedType
+                ),
+                JsonObject.class
+        );
+    }
+
     public CompletableFuture<JsonObject> acceptCall(String callId) {
         return request(
                 "ACCEPT_CALL",

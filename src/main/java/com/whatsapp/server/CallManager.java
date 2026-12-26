@@ -1,5 +1,6 @@
 package com.whatsapp.server;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.List;
@@ -50,41 +51,75 @@ public final class CallManager {
         return callId == null ? null : calls.get(callId);
     }
 
-    public synchronized CallRoom acceptCall(String callId, long userId) {
+    /**
+     * Result of a membership change, captured atomically with the change itself.
+     *
+     * @param room       the affected room
+     * @param ended      true when the whole call is over
+     * @param recipients users still concerned (ringing or joined), to be notified
+     * @param peers      for a join: users already in the call, the newcomer must connect to each
+     */
+    public record Outcome(CallRoom room, boolean ended, Set<Long> recipients, Set<Long> peers) { }
+
+    public synchronized Outcome join(String callId, long userId) {
         CallRoom room = requireCall(callId);
         room.activateParticipant(userId);
-        return room;
+        Set<Long> peers = new HashSet<>(room.getJoinedParticipants());
+        peers.remove(userId);
+        return new Outcome(room, false, activeUsersExcept(room, userId), Set.copyOf(peers));
     }
 
-    /** Only an invitee may reject. A rejection ends a direct call, but not a group call. */
-    public synchronized CallRoom rejectCall(String callId, long userId) {
+    public synchronized CallRoom acceptCall(String callId, long userId) {
+        return join(callId, userId).room();
+    }
+
+    /**
+     * Only an invitee may reject. A rejection ends a direct call. A group call only ends
+     * when nobody is ringing any more and nobody ever joined the creator.
+     */
+    public synchronized Outcome decline(String callId, long userId) {
         CallRoom room = requireCall(callId);
         if (!room.isInvited(userId)) {
             throw new IllegalArgumentException("Only an invited participant can reject this call.");
         }
+        Set<Long> recipients = activeUsersExcept(room, userId);
         room.declineParticipant(userId);
-        if (room.getGroupId() == null) {
-            room.end();
-            calls.remove(callId, room);
+        boolean ended = room.getGroupId() == null
+                || room.getStatus() == CallRoom.CallStatus.RINGING
+                && room.getInvitedParticipants().isEmpty();
+        if (ended) {
+            close(room);
         }
-        return room;
+        return new Outcome(room, ended, recipients, Set.of());
     }
 
-    /** Ending a direct call ends it for both users; leaving a group call removes only that user. */
-    public synchronized void endCall(String callId, long userId) {
+    public synchronized CallRoom rejectCall(String callId, long userId) {
+        return decline(callId, userId).room();
+    }
+
+    /**
+     * Ending a direct call ends it for both users. Leaving a group call removes only that
+     * user (creator included); the room ends once nobody is joined.
+     */
+    public synchronized Outcome leave(String callId, long userId) {
         CallRoom room = requireCall(callId);
         if (!room.isJoined(userId)) {
             throw new IllegalArgumentException("Only a joined participant can end or leave this call.");
         }
-        if (room.getGroupId() == null || userId == room.getCreatorId()) {
-            room.end();
-            calls.remove(callId, room);
-        } else {
+        Set<Long> recipients = activeUsersExcept(room, userId);
+        boolean ended = room.getGroupId() == null;
+        if (!ended) {
             room.removeParticipant(userId);
-            if (room.getStatus() == CallRoom.CallStatus.ENDED) {
-                calls.remove(callId, room);
-            }
+            ended = room.getJoinedParticipants().isEmpty();
         }
+        if (ended) {
+            close(room);
+        }
+        return new Outcome(room, ended, recipients, Set.of());
+    }
+
+    public synchronized void endCall(String callId, long userId) {
+        leave(callId, userId);
     }
 
     /** Only the group call creator may invite additional participants. */
@@ -112,24 +147,15 @@ public final class CallManager {
         }
     }
 
-    /** Cleans up calls when a socket disconnects. */
-    public synchronized void removeUserFromAllCalls(long userId) {
-        for (CallRoom room : calls.values()) {
-            if (!room.containsParticipant(userId)) {
-                continue;
-            }
-            if (room.getGroupId() == null || userId == room.getCreatorId()) {
-                room.end();
-                calls.remove(room.getCallId(), room);
-            } else if (room.isJoined(userId)) {
-                room.removeParticipant(userId);
-                if (room.getStatus() == CallRoom.CallStatus.ENDED) {
-                    calls.remove(room.getCallId(), room);
-                }
-            } else if (room.isInvited(userId)) {
-                room.declineParticipant(userId);
-            }
+    /** Cleans up calls when a socket disconnects or a user signs out. */
+    public synchronized List<Outcome> removeUserFromAllCalls(long userId) {
+        List<Outcome> outcomes = new ArrayList<>();
+        for (CallRoom room : getCallsForUser(userId)) {
+            outcomes.add(room.isJoined(userId)
+                    ? leave(room.getCallId(), userId)
+                    : decline(room.getCallId(), userId));
         }
+        return outcomes;
     }
 
     public Set<Long> getParticipants(String callId) {
@@ -153,6 +179,18 @@ public final class CallManager {
             }
         }
         return List.copyOf(result);
+    }
+
+    private void close(CallRoom room) {
+        room.end();
+        calls.remove(room.getCallId(), room);
+    }
+
+    private static Set<Long> activeUsersExcept(CallRoom room, long userId) {
+        Set<Long> users = new HashSet<>(room.getJoinedParticipants());
+        users.addAll(room.getInvitedParticipants());
+        users.remove(userId);
+        return Set.copyOf(users);
     }
 
     private CallRoom requireCall(String callId) {
